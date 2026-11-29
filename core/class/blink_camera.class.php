@@ -1556,7 +1556,39 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
             return null;
         }
         if (!is_array($jsonrep)) { return null; }
+        self::logDiagMediaPage($page, $jsonrep);
         return $jsonrep;
+    }
+
+    /**
+     * DIAGNOSTIC TEMPORAIRE (à retirer) : résumé d'une page "media/changed" TOUTES caméras confondues,
+     * pour vérifier si des clips récents existent mais sont écartés par le filtre network_id/device_id
+     * de reformatVideoDatas(). Ne journalise ni jeton, ni URL, ni identifiant de compte.
+     */
+    private static function logDiagMediaPage(int $page, array $jsonrep) {
+        $keys = implode(',', array_keys($jsonrep));
+        $media = (isset($jsonrep['media']) && is_array($jsonrep['media'])) ? $jsonrep['media'] : array();
+        $min = null; $max = null; $devices = array(); $deleted = 0;
+        foreach ($media as $m) {
+            if (!is_array($m)) { continue; }
+            $created = (string) ($m['created_at'] ?? '');
+            if ($created !== '') {
+                if ($min === null || strcmp($created, $min) < 0) { $min = $created; }
+                if ($max === null || strcmp($created, $max) > 0) { $max = $created; }
+            }
+            if (!empty($m['deleted'])) { $deleted++; }
+            $k = ($m['network_id'] ?? '?') . '/' . ($m['device_id'] ?? '?') . ' ' . ($m['device_name'] ?? '?');
+            if (!isset($devices[$k])) { $devices[$k] = array('n' => 0, 'max' => ''); }
+            $devices[$k]['n']++;
+            if ($created > $devices[$k]['max']) { $devices[$k]['max'] = $created; }
+        }
+        $first = isset($media[0]['created_at']) ? $media[0]['created_at'] : '-';
+        $last  = ($media && isset($media[count($media) - 1]['created_at'])) ? $media[count($media) - 1]['created_at'] : '-';
+        $lines = array();
+        foreach ($devices as $k => $v) { $lines[] = $k . ' n=' . $v['n'] . ' newest=' . $v['max']; }
+        self::logdebug('[TMP-DIAG] media/changed page=' . $page . ' keys=[' . $keys . '] count=' . count($media)
+            . ' deleted=' . $deleted . ' min=' . ($min ?? '-') . ' max=' . ($max ?? '-')
+            . ' first=' . $first . ' last=' . $last . ' devices=[' . implode(' | ', $lines) . ']');
     }
 
     public function getVideoListCloud(int $page=1)
