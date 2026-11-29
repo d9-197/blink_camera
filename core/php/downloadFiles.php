@@ -18,58 +18,40 @@
 try {
 	require_once __DIR__ . '/blink_camera.inc.php';
 	include_file('core', 'authentification', 'php');
-	if (!isConnect() && !jeedom::apiAccess(init('apikey'))) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-    unautorizedInDemo();
-    $pahtFilter=init('filter');
-	$pathfile = calculPath(urldecode(init('pathfile')));
-	$targetName=urldecode(init('archive'));
-	blink_camera::logdebug($targetName);
-	$archivename='archive';
-	if ($targetName!=='') {
-		$archivename=$targetName;
-	}
-    $pathfileOrig=$pathfile;		
-	if ($pathfile === false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-	if (strpos($pathfile, '.php') !== false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-	$rootPath = realpath(__DIR__ . '/../../../');
-	if (strpos($pathfile, $rootPath) === false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
+	// Téléchargement réservé aux administrateurs connectés.
 	if (!isConnect('admin')) {
-		$adminFiles = array('log', 'backup', '.sql', 'scenario', '.tar', '.gz');
-		foreach ($adminFiles as $adminFile) {
-			if (strpos($pathfile, $adminFile) !== false) {
-				throw new Exception(__('401 - Accès non autorisé', __FILE__));
-			}
-		}
+		throw new Exception(__('401 - Accès non autorisé', __FILE__));
 	}
-    if (is_dir(str_replace('*', '', $pathfile))) {
-		if (!isConnect('admin')) {
-			throw new Exception(__('401 - Accès non autorisé', __FILE__));
-        }
-        system('cd ' . $pathfile . ';tar cfz ' . jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz '.$pahtFilter.' > /dev/null 2>&1');
-        $pathfile = jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz';
-	} else {
-		if (!isConnect('admin')) {
-			throw new Exception(__('401 - Accès non autorisé', __FILE__));
-		}
-        system('cd ' . $pathfile . ';tar cfz ' . jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz ' . $pahtFilter . '> /dev/null 2>&1');
-		$pathfile = jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz';
+	unautorizedInDemo();
+	$archivename = blink_camera::cleanSpecialCharacters(init('archive'));
+	if ($archivename === '' || trim($archivename, '_') === '') {
+		$archivename = 'archive';
 	}
-	$path_parts = pathinfo($pathfile);
+	$files = blink_camera::listFilesForDownload(init('pathfile'), init('filter'));
+	if ($files === false) {
+		throw new Exception(__('401 - Accès non autorisé', __FILE__));
+	}
+
+	// Archive tar.gz construite sans passer par le shell.
+	$tmpDir = jeedom::getTmpFolder('downloads');
+	$tarPath = $tmpDir . '/' . $archivename . '.tar';
+	$gzPath = $tarPath . '.gz';
+	@unlink($tarPath);
+	@unlink($gzPath);
+	$tar = new PharData($tarPath);
+	foreach ($files as $file) {
+		$tar->addFile($file, basename($file));
+	}
+	$tar->compress(Phar::GZ);
+	unset($tar);
+	@unlink($tarPath);
+
 	header('Content-Type: application/octet-stream');
-	header('Content-Disposition: attachment; filename=' . $path_parts['basename']);
-	readfile($pathfile);
-	if (file_exists(jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz')) {
-		unlink(jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz');
-	}
+	header('Content-Disposition: attachment; filename="' . $archivename . '.tar.gz"');
+	header('X-Content-Type-Options: nosniff');
+	readfile($gzPath);
+	@unlink($gzPath);
 	exit;
 } catch (Exception $e) {
-	echo $e->getMessage();
+	echo displayException($e);
 }

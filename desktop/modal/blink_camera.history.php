@@ -97,7 +97,7 @@ $cameraNameEncoded=urlencode($blink_camera->getName());
 ?>
 
 <div>
-    <a class="btn btn-success  pull-right" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterEncoded?>&archive=<?=$cameraNameEncoded?>">
+    <a class="btn btn-success  pull-right" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterAllEncoded?>&archive=<?=$cameraNameEncoded?>">
         <i class="fas fa-download"></i> {{Tout télécharger}}
     </a>                                                        
 </div>
