@@ -18,86 +18,37 @@
 try {
 	require_once __DIR__ . '/blink_camera.inc.php';
 	include_file('core', 'authentification', 'php');
-	if (!isConnect() && !jeedom::apiAccess(init('apikey'))) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-    unautorizedInDemo();
-    $pathFilter=init('filter');
-	$pathfile = calculPath(urldecode(init('pathfile')));
-	$targetName=urldecode(init('archive'));
-	$archivename='archive';
-	if ($targetName!=='') {
-		$archivename=blink_camera::cleanSpecialCharacters($targetName);
-	}
-	blink_camera::logdebug('downloadFilesZip - START');
-	blink_camera::logdebug('downloadFilesZip - Filter: ' .$pathFilter);
-	blink_camera::logdebug('downloadFilesZip - Path file: ' .$pathfile);
-	blink_camera::logdebug('downloadFilesZip - archive name: ' .$archivename);
-
-    $pathfileOrig=$pathfile;		
-	if ($pathfile === false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-	if (strpos($pathfile, '.php') !== false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
-	$rootPath = realpath(__DIR__ . '/../../../');
-	if (strpos($pathfile, $rootPath) === false) {
-		throw new Exception(__('401 - Accès non autorisé', __FILE__));
-	}
+	// Téléchargement réservé aux administrateurs connectés.
 	if (!isConnect('admin')) {
-		$adminFiles = array('log', 'backup', '.sql', 'scenario', '.tar', '.gz');
-		foreach ($adminFiles as $adminFile) {
-			if (strpos($pathfile, $adminFile) !== false) {
-				throw new Exception(__('401 - Accès non autorisé', __FILE__));
-			}
-		}
+		throw new Exception(__('401 - Accès non autorisé', __FILE__));
 	}
-    if (is_dir(str_replace('*', '', $pathfile))) {
-		blink_camera::logdebug('downloadFilesZip - is folder');
-		if (!isConnect('admin')) {
-			throw new Exception(__('401 - Accès non autorisé', __FILE__));
-        }
-		$zip = new ZipArchive();
-		$filename = jeedom::getTmpFolder('downloads') . '/'.$archivename.'.zip';
+	unautorizedInDemo();
+	$archivename = blink_camera::cleanSpecialCharacters(init('archive'));
+	if ($archivename === '' || trim($archivename, '_') === '') {
+		$archivename = 'archive';
+	}
+	$files = blink_camera::listFilesForDownload(init('pathfile'), init('filter'));
+	if ($files === false) {
+		throw new Exception(__('401 - Accès non autorisé', __FILE__));
+	}
+	blink_camera::logdebug('downloadFilesZip - ' . count($files) . ' file(s), archive: ' . $archivename);
 
-		if ($zip->open($filename, ZipArchive::CREATE)!==TRUE) {
-			exit("Impossible d'ouvrir le fichier <$filename>\n");
-		}
-		$directory = new \RecursiveDirectoryIterator($pathfile, \FilesystemIterator::SKIP_DOTS);
-		$filter = new \RecursiveCallbackFilterIterator($directory, function ($current, $key, $iterator) use ($pathFilter) {
-			blink_camera::logdebug('downloadFilesZip - check file for '.$pathFilter.' : '.$current->getPathname());
-			return preg_match('/'.$pathFilter.'/i',$current->getPathname()) > 0;
-		});
-		$iterator = new \RecursiveIteratorIterator($filter);
-		
-		foreach($iterator as $file) {
-			blink_camera::logdebug('downloadFilesZip - file found: '.$file);
-			if (!$file->isDir())
-			{
-				$filePath = $file->getRealPath();
-				$relativePath = substr($filePath, strlen($pathfile) + 1);
-				$zip->addFile($filePath, $relativePath);
-			}
-		}
-		$zip->close();
-		$pathfile = jeedom::getTmpFolder('downloads') . '/'.$archivename.'.zip';
-	} else {
-		if (!isConnect('admin')) {
-			throw new Exception(__('401 - Accès non autorisé', __FILE__));
-		}
-        system('cd ' . $pathfile . ';tar cfz ' . jeedom::getTmpFolder('downloads') . '/'.$archivename.'.tar.gz ' . $pathFilter . '> /dev/null 2>&1');
-		$pathfile = jeedom::getTmpFolder('downloads') . '/'.$archivename.'.zip';
+	$zipPath = jeedom::getTmpFolder('downloads') . '/' . $archivename . '.zip';
+	$zip = new ZipArchive();
+	if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+		throw new Exception('Unable to create archive');
 	}
-	$path_parts = pathinfo($pathfile);
+	foreach ($files as $file) {
+		$zip->addFile($file, basename($file));
+	}
+	$zip->close();
+
 	header('Content-Type: application/octet-stream');
-	header('Content-Disposition: attachment; filename=' . $path_parts['basename']);
-	readfile($pathfile);
-	if (file_exists(jeedom::getTmpFolder('downloads') . '/'.$archivename.'.zip')) {
-		unlink(jeedom::getTmpFolder('downloads') . '/'.$archivename.'.zip');
-	}
-	blink_camera::logdebug('downloadFilesZip - END');
+	header('Content-Disposition: attachment; filename="' . $archivename . '.zip"');
+	header('X-Content-Type-Options: nosniff');
+	readfile($zipPath);
+	@unlink($zipPath);
 	exit;
 } catch (Exception $e) {
-	echo $e->getMessage();
+	echo displayException($e);
 }

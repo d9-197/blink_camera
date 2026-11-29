@@ -386,7 +386,7 @@ class blink_camera extends eqLogic
             $lock = self::checkAndGetLock($lockId);
             self::logDebugBlinkAPIRequest('CALL['.$lockId.' '.$method.' attempt='.$attempt.']: '.$fullUrl);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false, 'base_uri' => $baseuri]);
+                $client = new GuzzleHttp\Client(['base_uri' => $baseuri]);
                 $r = $client->request($method, $fullUrl, $reqOpts);
                 self::releaseLock($lock);
             } catch (Exception $e) {
@@ -499,7 +499,7 @@ class blink_camera extends eqLogic
             $lock=self::checkAndGetLock('queryGetMedia');
             self::logDebugBlinkAPIRequest("CALL[queryGetMedia]: ".$url);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]);
+                $client = new GuzzleHttp\Client(['base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]);
                 $r = $client->request('GET', $url, [
                     'sink' => $file_path,
                     //['http_errors' => false],
@@ -532,7 +532,7 @@ class blink_camera extends eqLogic
         $lock=self::checkAndGetLock('queryPostLogin');  
         $jsonrep=null;
         try {
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]);
+            $client = new GuzzleHttp\Client(['base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]);
             $r = $client->request('POST', 'login', [
                 //['http_errors' => false],
                 ['timeout' => 1],
@@ -625,7 +625,7 @@ class blink_camera extends eqLogic
         self::logdebug('queryPostLiveview datas:'.$datas);
         try {
             $baseuri='https://rest.'.$_regionBlink.'.immedia-semi.com';
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' =>  $baseuri]);
+            $client = new GuzzleHttp\Client(['base_uri' =>  $baseuri]);
             $r = $client->request('POST',$baseuri.'/'.$url,  [
                 //['http_errors' => false],
                 ['timeout' => 1],
@@ -2427,27 +2427,83 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return false;
     }
 
-    public static function deleteMedia($filepath,$folder=false) {
-        $filepath=trim(realpath($filepath));
-        if (!empty($filepath)) {
-            // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
-            if (strpos($filepath, '/plugins/blink_camera/') !== false && strpos($filepath, '/medias/') !== false) {
-            $commande='rm ';
-                if ($folder) {
-                    $commande.='-rf ';
-                }
-                $commande.="'".$filepath."'";
-                //self::logdebug('delete: '.$commande);
-                shell_exec($commande);
-            } else {
-                self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.$filepath);
+    /**
+     * Retourne le chemin canonique d'un fichier/dossier s'il se trouve bien DANS le dossier medias du plugin
+     * (et pas le dossier medias lui-même), sinon false.
+     */
+    public static function resolveMediaPath($filepath) {
+        if (!is_string($filepath) || $filepath === '' || strpos($filepath, "\0") !== false) {
+            return false;
+        }
+        $real = realpath($filepath);
+        $base = realpath(__DIR__ . '/../../medias');
+        if ($real === false || $base === false) {
+            return false;
+        }
+        if (strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+            return false;
+        }
+        return $real;
+    }
+
+    /**
+     * Liste les fichiers d'un dossier media (sans shell) filtrés par une expression simple.
+     * Le filtre n'accepte que [A-Za-z0-9_.*-] (le délimiteur et les métacaractères dangereux sont refusés).
+     * @return array|false liste de chemins complets, ou false si le dossier ou le filtre est invalide
+     */
+    public static function listFilesForDownload($dirParam, $filter) {
+        $dir = self::resolveMediaPath($dirParam);
+        if ($dir === false || !is_dir($dir)) {
+            return false;
+        }
+        $filter = (string) $filter;
+        if ($filter !== '' && (strlen($filter) > 200 || !preg_match('/^[A-Za-z0-9_.*-]+$/', $filter))) {
+            return false;
+        }
+        $files = array();
+        foreach (scandir($dir) as $entry) {
+            $full = $dir . DIRECTORY_SEPARATOR . $entry;
+            if ($entry === '.' || $entry === '..' || is_link($full) || !is_file($full)) {
+                continue;
+            }
+            if ($filter === '' || preg_match('~' . $filter . '~i', $entry) === 1) {
+                $files[] = $full;
             }
         }
+        return $files;
+    }
+
+    private static function removeRecursive($path) {
+        if (is_link($path) || is_file($path)) {
+            return @unlink($path);
+        }
+        foreach (scandir($path) as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                self::removeRecursive($path . DIRECTORY_SEPARATOR . $entry);
+            }
+        }
+        return @rmdir($path);
+    }
+
+    public static function deleteMedia($filepath,$folder=false) {
+        // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
+        $real = self::resolveMediaPath($filepath);
+        if ($real === false) {
+            self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.(is_string($filepath) ? $filepath : ''));
+            return false;
+        }
+        if (is_dir($real) && !is_link($real)) {
+            return $folder ? self::removeRecursive($real) : false;
+        }
+        return @unlink($real);
     }
     
     public static function deleteMediaCloud($filepath,$idEquipment) {
-        $filepath=realpath($filepath);
+        $filepath=self::resolveMediaPath($filepath);
         $cam=self::byId($idEquipment);
+        if ($filepath === false || !is_object($cam)) {
+            return false;
+        }
         $email=$cam->getConfiguration('email');
         //self::logdebug('deleteMediaCloud(filepath='.$filepath.') START');
         // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !                
