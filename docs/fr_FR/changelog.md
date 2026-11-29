@@ -1,3 +1,35 @@
+> 2026-11-29
+  + V4.0.4
+  + **Correctifs de sécurité (lot 2)** :
+  + **Mot de passe Blink** : la fenêtre « Comptes Blink » est réservée aux administrateurs et n'injecte plus le mot de passe déchiffré dans la page. Un champ laissé vide conserve le mot de passe enregistré (l'enregistrement d'un mot de passe vide est refusé côté serveur).
+  + **Journaux** : les secrets (jetons, mots de passe, code PIN, en-têtes `Authorization`/`Bearer`, `code_verifier`) sont masqués avant écriture dans le log, ainsi que les numéros de série, adresses MAC/IP et la partie locale des adresses e-mail. Les actions AJAX ne journalisent plus les valeurs de configuration des comptes.
+  + **Actions AJAX** : l'équipement (`ideq`) doit exister et appartenir au plugin, l'adresse e-mail et le code PIN sont validés, `update_cfg_account` n'accepte que les clés `pwd`, `new` et `verif`. Les réponses `getNetwork` / `getCamera` sont construites avec `json_encode` (les noms contenant des guillemets ne cassent plus la réponse).
+  + **Webhook de détection** : limitation des essais de jeton invalides (10 par 5 minutes et par adresse, un appel avec le bon jeton n'est jamais bloqué), taille du corps limitée à 16 Kio, champs `source`, `timestamp`, `network_id` et `camera_id` validés. Le jeton reste accepté dans l'URL mais l'en-tête `X-Blink-Token` est à privilégier (l'URL apparaît dans les journaux des serveurs web).
+  + L'identifiant de device OAuth est généré avec `random_bytes` (UUID v4) au lieu de `mt_rand`.
+  + Les valeurs injectées dans le JavaScript des fenêtres Comptes et Historique sont encodées avec `json_encode`.
+
+> 2026-11-29
+  + V4.0.3
+  + **Correctif majeur : nouveaux clips non détectés depuis le 19/11 (stockage cloud)** : Blink n'alimente plus l'ancien endpoint `media/changed` (v2) ; l'application officielle utilise désormais `POST /api/v4/accounts/{id}/media`. Le plugin lit maintenant cette liste (pagination par curseur `pagination_key`, 200 clips par page) et la convertit au format interne. Les clips des caméras (y compris `liveview`) sont de nouveau détectés et téléchargés.
+  + **ATTENTION** : les identifiants des clips changent avec l'API v4. Après mise à jour, les derniers clips (jusqu'à `nb_max_video` par caméra) sont retéléchargés sous leur nouvel identifiant et les anciens fichiers locaux, qui ne correspondent plus à la liste du cloud, sont supprimés au nettoyage horaire.
+  + La suppression d'un clip **sur le cloud Blink** n'est pas possible pour les clips v4 (l'ancien endpoint de suppression ne les connaît pas) : seul le fichier local est supprimé.
+  + **Sécurité** : seul le chemin des URL de médias renvoyées par Blink est conservé, le jeton n'est jamais envoyé à un autre hôte que l'API Blink.
+  + **Robustesse** : un téléchargement de média qui échoue ne laisse plus de fichier vide (qui était ensuite considéré comme présent) ; en cas d'erreur lors de la lecture de la liste des clips, aucun fichier local n'est supprimé.
+  + `reformatVideoDatas()` construit le JSON avec `json_encode` (les noms de caméra contenant des guillemets ne cassent plus la liste).
+  + Retrait des lignes de diagnostic temporaires `[TMP-DIAG]` et `[TMP-DIAG-V4]`.
+
+> 2026-11-29
+  + V4.0.2
+  + **Détection du dernier clip (test)** : `getLastEvent()` ne lisait que la page 1 de l'API Blink `media/changed` alors que l'ordre des clips n'est pas chronologique d'une page à l'autre. Toutes les pages sont maintenant parcourues (jusqu'à une page vide, 10 maximum) et le clip le plus récent est retenu. Cache de 60 s des pages brutes pour limiter les appels à Blink. Lignes de diagnostic `[TMP-DIAG]` temporaires dans le log.
+  + **Session OAuth conservée en cas d'échec temporaire du rafraîchissement** : les erreurs transitoires (réseau/DNS/timeout, 5xx, 429, 408) lors du renouvellement du jeton ou de la récupération du `tier_info` se distinguent désormais des refus réels (4xx). Une erreur transitoire conserve la session enregistrée et le rafraîchissement est retenté au cron suivant, ce qui évite de redemander un code PIN SMS (2FA) inutilement. Après 24 échecs transitoires consécutifs (environ 1 jour de panne), le plugin retombe sur une authentification OAuth complète.
+  + **Correctifs de sécurité** :
+  + **Vérification TLS réactivée** sur les appels d'authentification (`api.oauth.blink.com`) et `tier_info` (l'option `verify => false` a été retirée). **Exception** : les appels à l'API REST `rest.<région>.immedia-semi.com` restent sans vérification de certificat, car Blink sert pour ces hôtes un certificat qui ne correspond pas au nom (erreur cURL 60 constatée en région `prde`). **ATTENTION** : un serveur sans bundle de certificats CA à jour ne pourra plus s'authentifier auprès de Blink.
+  + **Téléchargement d'archives** (`downloadFiles.php`, `downloadFilesZip.php`) : plus aucun appel au shell (`system`/`tar`), les archives sont générées en PHP. Le dossier doit se trouver dans `medias/`, le filtre est limité aux caractères `A-Z a-z 0-9 _ . * -`, le nom d'archive est assaini. Réservé aux administrateurs.
+  + **Suppression de médias** : plus de `rm` via le shell, suppression en PHP limitée au dossier `medias/` du plugin.
+  + **`getResource.php`** : chemin canonisé et confiné au dossier du plugin (empêche la lecture de fichiers hors plugin via `../`), le chemin demandé n'est plus affiché dans la page 404.
+  + Correctif : la suppression d'un média côté cloud Blink est désormais effectuée avant la suppression du fichier local (sinon elle ne s'exécutait pas).
+  + Correctif : le lien « Tout télécharger » de l'historique utilisait une variable non définie.
+
 > 2026-07-03
   + V4.0.1
   + **Réduction drastique du volume de logs et des appels API Blink** : le cycle de rafraîchissement (`cronRefresh`) appelait jusqu'ici `getHomescreenData()` une fois par caméra (~10 appels API + 10 dumps complets du payload dans le log toutes les 5 minutes pour un compte à 10 caméras). Les données homescreen sont désormais récupérées **une seule fois par compte** et partagées entre `refreshCameraInfos()`, `getCameraThumbnail()`, `getBlinkDeviceType()` et `getLastEventDate()` pour toutes les caméras du cycle.

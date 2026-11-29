@@ -10,32 +10,43 @@ if (!isConnect() && !blink_camera::isOpenMediasAccess()) {
 	die();
 }
 
-$file=init('file');
-$file_root="/plugins/blink_camera/medias/";
-$file_root_plugin="/plugins/blink_camera/";
-if (substr($file,0,strlen($file_root_plugin))==$file_root_plugin) {
-	$file = dirname(__FILE__) . '/../../../../' . $file;
-} else if (substr($file,0,strlen($file_root))==$file_root && strpos($file, '..') === false) {
-	$file = dirname(__FILE__) . '/../../../../' . $file;
-} else if (substr($file,0,1)=='/' && strpos($file, $file_root_plugin) !== false)  {
-	$file=$file;
-} else  {
-		#blink_camera::logerror('blink_camera getResource.php - Access attempt denied: '.$file);
-		header("Statut: 404 Page non trouvée");
-		header('HTTP/1.0 404 Not Found');
-		$_SERVER['REDIRECT_STATUS'] = 404;
-		echo "<h1>404 Not found</h1>";
-		echo "Page not found.";
-		die();
+$file = (string) init('file');
+$pluginRoot = realpath(dirname(__FILE__) . '/../..');
+$notFound = function () {
+	header("Statut: 404 Page non trouvée");
+	header('HTTP/1.0 404 Not Found');
+	$_SERVER['REDIRECT_STATUS'] = 404;
+	echo "<h1>404 Not found</h1>";
+	echo "Page not found.";
+	die();
+};
+// Résolution du chemin demandé : URL relative Jeedom (/plugins/blink_camera/...) ou chemin absolu.
+$marker = '/plugins/blink_camera/';
+if (strpos($file, "\0") !== false || $pluginRoot === false) {
+	$notFound();
 }
+if (substr($file, 0, strlen($marker)) === $marker) {
+	$candidate = $pluginRoot . '/' . substr($file, strlen($marker));
+} elseif (substr($file, 0, 1) === '/') {
+	$candidate = $file;
+} else {
+	$notFound();
+}
+// Canonicalisation (supprime ../ et liens symboliques) puis confinement au dossier du plugin.
+$real = realpath($candidate);
+if ($real === false || strpos($real, $pluginRoot . DIRECTORY_SEPARATOR) !== 0) {
+	$notFound();
+}
+$file = $real;
 
 //blink_camera::logdebug('blink_camera getResource.php '.$file);
 $pathinfo = pathinfo($file);
-if ($pathinfo['extension'] != 'jpg' && $pathinfo['extension'] != 'png' && $pathinfo['extension'] != 'mp4') {
-	die();
+$ext = strtolower($pathinfo['extension'] ?? '');
+if (!in_array($ext, array('jpg', 'png', 'mp4'), true)) {
+	$notFound();
 }
 if (file_exists($file)) {
-	switch ($pathinfo['extension']) {
+	switch ($ext) {
 		case 'png':
 		$contentType = 'image/png';
 		$md5 = init('md5');
@@ -70,7 +81,7 @@ if (file_exists($file)) {
 	header("Statut: 404 Page non trouvée");
 	header('HTTP/1.0 404 Not Found');
 	$_SERVER['REDIRECT_STATUS'] = 404;
-	echo "<h1>404 Not found - RESOURCE NOT FOUND $file</h1>";
+	echo "<h1>404 Not found</h1>";
 	echo "Page not found.";
 	die();
 
