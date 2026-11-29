@@ -1,4 +1,14 @@
 > 2026-11-29
+  + V4.0.4
+  + **Security fixes (batch 2)**:
+  + **Blink password**: the "Blink accounts" window is restricted to administrators and no longer injects the decrypted password into the page. An empty field keeps the stored password (saving an empty password is refused server-side).
+  + **Logs**: secrets (tokens, passwords, PIN code, `Authorization`/`Bearer` headers, `code_verifier`) are masked before being written to the log, as well as serial numbers, MAC/IP addresses and the local part of e-mail addresses. AJAX actions no longer log account configuration values.
+  + **AJAX actions**: the equipment (`ideq`) must exist and belong to the plugin, the e-mail address and PIN code are validated, `update_cfg_account` only accepts the `pwd`, `new` and `verif` keys. `getNetwork` / `getCamera` responses are built with `json_encode` (names containing quotes no longer break the response).
+  + **Detection webhook**: invalid token attempts are rate limited (10 per 5 minutes per address, a call with the right token is never blocked), body size limited to 16 KiB, `source`, `timestamp`, `network_id` and `camera_id` fields validated. The token is still accepted in the URL but the `X-Blink-Token` header should be preferred (the URL shows up in web server logs).
+  + The OAuth device identifier is generated with `random_bytes` (UUID v4) instead of `mt_rand`.
+  + Values injected into the JavaScript of the Accounts and History windows are encoded with `json_encode`.
+
+> 2026-11-29
   + V4.0.3
   + **Major fix: new clips not detected since 11/19 (cloud storage)**: Blink no longer feeds the old `media/changed` (v2) endpoint; the official app now uses `POST /api/v4/accounts/{id}/media`. The plugin now reads that list (cursor pagination with `pagination_key`, 200 clips per page) and converts it to its internal format. Camera clips (including `liveview`) are detected and downloaded again.
   + **WARNING**: clip identifiers change with the v4 API. After the update, the latest clips (up to `nb_max_video` per camera) are downloaded again under their new identifier, and old local files that no longer match the cloud list are deleted by the hourly cleanup.

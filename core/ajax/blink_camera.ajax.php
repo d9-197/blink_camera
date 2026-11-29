@@ -12,10 +12,31 @@ try {
 
     blink_camera::logdebug('AJAX : action='.init('action'));
 
+    // Équipement du plugin désigné par "ideq" (refuse les équipements d'un autre plugin).
+    $requireCam = function () {
+        $id = (string) init('ideq');
+        if ($id === '' || !ctype_digit($id)) {
+            throw new Exception(__('Équipement introuvable', __FILE__));
+        }
+        $cam = blink_camera::byId($id);
+        if (!is_object($cam) || $cam->getEqType_name() !== 'blink_camera') {
+            throw new Exception(__('Équipement introuvable', __FILE__));
+        }
+        return $cam;
+    };
+    // Adresse e-mail de compte Blink valide.
+    $requireEmail = function () {
+        $email = trim((string) init('email'));
+        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new Exception(__('Adresse e-mail invalide', __FILE__));
+        }
+        return $email;
+    };
+
     if (init('action') == 'removeRecord') { 
         $file = init('file');
         $dir = init('dir');
-        $idEquipment = init('ideq');
+        $idEquipment = $requireCam()->getId();
         $filepath = blink_camera::resolveMediaPath($dir.'/'.$file);
         if ($filepath === false) {
             throw new Exception(__('Fichier introuvable', __FILE__));
@@ -40,7 +61,6 @@ try {
 
     if (init('action') == 'getEmails') {
         $config = blink_camera::getConfigBlinkAccountsList();
-        blink_camera::logdebug('blink_camera.ajax - getEmails: '.print_r($config,true));
 		if ($config===null) {
 			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }
@@ -49,16 +69,13 @@ try {
     }
     if (init('action') == 'getNetworks') {
         $config = blink_camera::getAccountConfigDatas(false,false);
-        blink_camera::logdebug('blink_camera.ajax - getNetworks: '.print_r($config,true));
         if ($config===null) {
             throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }
+        $return=json_encode(array());
         foreach ($config as $emails) {
             foreach ($emails as $email) {
-                blink_camera::logdebug('blink_camera.ajax - getNetworks: '.print_r($email,true));
-                blink_camera::logdebug('blink_camera.ajax - getNetworks - email= '.$email['email'].' versus ' .init('email'));
                 if ($email['email']===init('email')) {
-                    blink_camera::logdebug('blink_camera.ajax - getNetworks - RESULTAT= '.print_r($email['networks'],true));
                     $return=json_encode($email['networks']);
                 }
             }
@@ -67,16 +84,14 @@ try {
     }
     if (init('action') == 'getCameras') {
         $config = blink_camera::getAccountConfigDatas(false,false);
-        blink_camera::logdebug('blink_camera.ajax - getCameras: '.print_r($config,true));
         if ($config===null) {
             throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }
+        $return=json_encode(array());
         foreach ($config as $emails) {
             foreach ($emails as $email) {
                 foreach ($email['networks'] as $network) {
-                    blink_camera::logdebug('blink_camera.ajax - getCameras - networkid= '.$network['network_id'].' versus ' .init('netid'));
                     if ($network['network_id']===init('netid')) {
-                        blink_camera::logdebug('blink_camera.ajax - getCameras - RESULTAT= '.print_r($network['camera'],true));
                         $return=json_encode($network['camera']);
                     }
                 }
@@ -86,10 +101,8 @@ try {
     }
 
     if (init('action') == 'getEmail') {
-        blink_camera::logdebug('blink_camera.ajax - getEmail: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
+        $cam=$requireCam();
         $config = $cam->getConfiguration('email');
-        blink_camera::logdebug('blink_camera.ajax - getEmail: '.$config);
 		/*if ($config==null) {
 			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }*/
@@ -97,32 +110,27 @@ try {
 		ajax::success($return);
     }
     if (init('action') == 'setEmail') {
-        blink_camera::logdebug('blink_camera.ajax - setEmail: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
-        $newEmail=init('email');
+        $cam=$requireCam();
+        $newEmail=trim((string) init('email'));
         if ($newEmail!=="") {
-            $config = $cam->setConfiguration('email',init('email'));
+            $newEmail=$requireEmail();
+            $cam->setConfiguration('email',$newEmail);
             $cam->save();
         }
-        $config = $cam->getConfiguration('email');
-        blink_camera::logdebug('blink_camera.ajax - setEmail: '.print_r($config,true));
         $json='{"status":"true"}';
         $return=json_encode($json);
 		ajax::success($return);
     }
     if (init('action') == 'getNetwork') {
-        blink_camera::logdebug('blink_camera.ajax - getNetwork: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
-        $config='{"network_id":"'.$cam->getConfiguration('network_id').'","network_name":"'.$cam->getConfiguration('network_name').'"}';
-        blink_camera::logdebug('blink_camera.ajax - getNetwork: RESULTAT '.print_r($config,true));
+        $cam=$requireCam();
+        $config=json_encode(array('network_id'=>(string)$cam->getConfiguration('network_id'),'network_name'=>(string)$cam->getConfiguration('network_name')));
 		/*if ($config==null) {
 			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }*/
 		ajax::success($config);
     }
     if (init('action') == 'setNetwork') {
-        blink_camera::logdebug('blink_camera.ajax - setNetwork: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
+        $cam=$requireCam();
         $newNetId=init('netid');
         $newNetName=init('netname');
         if ($newNetId!="" && $newNetName!="") {
@@ -136,18 +144,15 @@ try {
 		ajax::success($return);
     }
     if (init('action') == 'getCamera') {
-        blink_camera::logdebug('blink_camera.ajax - getCamera: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
-        $config='{"device_id":"'.$cam->getConfiguration('camera_id').'","device_name":"'.$cam->getConfiguration('camera_name').'"}';
-        blink_camera::logdebug('blink_camera.ajax - getCamera: '.print_r($config,true));
+        $cam=$requireCam();
+        $config=json_encode(array('device_id'=>(string)$cam->getConfiguration('camera_id'),'device_name'=>(string)$cam->getConfiguration('camera_name')));
 		/*if ($config==null) {
 			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
         }*/
 		ajax::success($config);
     }
     if (init('action') == 'setCamera') {
-        blink_camera::logdebug('blink_camera.ajax - setCamera: '.init('ideq'));
-        $cam=blink_camera::byId(init('ideq'));
+        $cam=$requireCam();
         $newDevId=init('devid');
         $newDevName=init('devname');
         if ($newDevId!="" && $newDevName!="") {
@@ -161,20 +166,30 @@ try {
 		ajax::success($return);
     }
     if (init('action') == 'update_cfg_account') {
-        blink_camera::logdebug('blink_camera.ajax - update_cfg_account: -'.init('email')."- -".init('key')."- -".init('value')."-");
-        $value=init('value');
-        if (init('key')=='pwd') {
-            $value= utils::encrypt(init('value'));
+        $email=$requireEmail();
+        $key=(string) init('key');
+        // Seules ces clés sont modifiables depuis l'interface (jamais le jeton, la région, etc.)
+        if (!in_array($key, array('pwd', 'new', 'verif'), true)) {
+            throw new Exception(__('Paramètre non autorisé', __FILE__));
         }
-        blink_camera::logdebug('blink_camera.ajax - update_cfg_account: '.init('email')." ".init('key')." ".$value);
-        blink_camera::setConfigBlinkAccount(init('email'),init('key'),$value);
+        $value=(string) init('value');
+        if ($key=='pwd') {
+            if ($value==='') {
+                // Champ laissé vide : on conserve le mot de passe enregistré (il n'est jamais renvoyé au navigateur)
+                ajax::success(json_encode('{"status":"true"}'));
+            }
+            $value= utils::encrypt($value);
+        }
+        blink_camera::logdebug('blink_camera.ajax - update_cfg_account: '.$email.' key='.$key);
+        blink_camera::setConfigBlinkAccount($email,$key,$value);
         $json='{"status":"true"}';
         $return=json_encode($json);
 		ajax::success($return);
     }
     if (init('action') == 'remove_cfg_account') {
-        blink_camera::logdebug('blink_camera.ajax - remove_cfg_account: -'.init('email'));
-        blink_camera::delConfigBlinkAccount(init('email'));
+        $email=$requireEmail();
+        blink_camera::logdebug('blink_camera.ajax - remove_cfg_account: '.$email);
+        blink_camera::delConfigBlinkAccount($email);
         $json='{"status":"true"}';
         $return=json_encode($json);
 		ajax::success($return);
@@ -187,10 +202,9 @@ try {
 		ajax::success($return);
     }
     if (init('action') == 'test_blink') {
-        $email=init('email');
-        blink_camera::logdebug('blink_camera.ajax - test_blink: '.print_r($email,true));
+        $email=$requireEmail();
         $status = blink_camera::getToken($email,false);
-        blink_camera::logdebug('blink_camera.ajax - test_blink: '.print_r($email,true).' status:'.$status);
+        blink_camera::logdebug('blink_camera.ajax - test_blink: '.$email.' status:'.var_export($status, true));
         $json='{"token":"false"}';
         if ($status===true) {
             $json='{"token":"true"}';
@@ -208,7 +222,7 @@ try {
 		ajax::success($return);
     }
     if (init('action') == 'reinitConfig') {
-        $status = blink_camera::getToken(init('email'),false);
+        $status = blink_camera::getToken($requireEmail(),false);
         $json='{"reinit":"KO"}';
         config::save('token', '', 'blink_camera');
         config::save('account', '', 'blink_camera');
@@ -222,18 +236,18 @@ try {
     }
     
     if (init('action') == 'verifyPinCode') {
-            $pin = init('pin');
-            $email=init('email');
+            $pin = trim((string) init('pin'));
+            if (!preg_match('/^[0-9]{4,10}$/', $pin)) {
+                throw new Exception(__('Code PIN invalide', __FILE__));
+            }
+            $email=$requireEmail();
             $status= blink_camera::queryPostPinVerify($pin,$email);
             blink_camera::logdebug("blink_camera.ajax - verifyPinCode : ".print_r(array('status' => $status),true));
             ajax::success(json_encode(array('status' => $status)));
     }
 
     if (init('action') == 'getEquipmentInfo') {
-        $cam = blink_camera::byId(init('ideq'));
-        if (!is_object($cam)) {
-            throw new Exception(__('Équipement introuvable', __FILE__));
-        }
+        $cam = $requireCam();
         $email = $cam->getConfiguration('email');
         $info = array(
             'name'           => $cam->getName(),
