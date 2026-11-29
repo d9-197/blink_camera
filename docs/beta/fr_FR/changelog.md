@@ -1,3 +1,13 @@
+> 2026-11-29
+  + V4.0.2
+  + **Correctifs de sécurité** :
+  + **Vérification TLS réactivée** sur tous les appels HTTPS vers Blink (l'option `verify => false` a été retirée) : les identifiants et jetons ne transitent plus sans contrôle du certificat. **ATTENTION** : un serveur sans bundle de certificats CA à jour ne pourra plus joindre Blink.
+  + **Téléchargement d'archives** (`downloadFiles.php`, `downloadFilesZip.php`) : plus aucun appel au shell (`system`/`tar`), les archives sont générées en PHP. Le dossier doit se trouver dans `medias/`, le filtre est limité aux caractères `A-Z a-z 0-9 _ . * -`, le nom d'archive est assaini. Réservé aux administrateurs.
+  + **Suppression de médias** : plus de `rm` via le shell, suppression en PHP limitée au dossier `medias/` du plugin.
+  + **`getResource.php`** : chemin canonisé et confiné au dossier du plugin (empêche la lecture de fichiers hors plugin via `../`), le chemin demandé n'est plus affiché dans la page 404.
+  + Correctif : la suppression d'un média côté cloud Blink est désormais effectuée avant la suppression du fichier local (sinon elle ne s'exécutait pas).
+  + Correctif : le lien « Tout télécharger » de l'historique utilisait une variable non définie.
+
 > 2026-07-03
   + V4.0.1
   + **Réduction drastique du volume de logs et des appels API Blink** : le cycle de rafraîchissement (`cronRefresh`) appelait jusqu'ici `getHomescreenData()` une fois par caméra (~10 appels API + 10 dumps complets du payload dans le log toutes les 5 minutes pour un compte à 10 caméras). Les données homescreen sont désormais récupérées **une seule fois par compte** et partagées entre `refreshCameraInfos()`, `getCameraThumbnail()`, `getBlinkDeviceType()` et `getLastEventDate()` pour toutes les caméras du cycle.
