@@ -1,4 +1,8 @@
 > 2026-11-29
+  + V4.0.6
+  + **Fix**: `count(): Argument #1 ($value) must be of type Countable|array, null given` error when opening the "Blink accounts" window (introduced in V4.0.5): the number of accounts was displayed before the configuration was loaded. Data is now loaded before the header, and the account list is protected against a missing value.
+
+> 2026-11-29
   + V4.0.5
   + **"Blink accounts" window: ergonomics**:
   + **Adding an account**: single form (e-mail + password), address validation and duplicate detection before sending, Enter key supported, "Add and test connection" button (the connection is tested right after adding and the PIN code field is displayed if Blink asks for it). Without a password, focus goes to the new account's password field.

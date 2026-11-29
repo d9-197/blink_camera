@@ -31,21 +31,22 @@ if (!isConnect('admin')) {
         </form>
     </div>
 </div>
+<?php
+// Les données doivent être chargées AVANT l'en-tête (il affiche le nombre de comptes).
+$eqLogics = blink_camera::byType('blink_camera', false);
+$config = blink_camera::getAccountConfigDatas(false,false);
+if ($config==null) {
+    throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
+}
+$accountList = (isset($config['emails']) && is_array($config['emails'])) ? $config['emails'] : array();
+$cptAccount=0;
+?>
     <div class="panel panel-info">
-        <div class="panel-heading"><i class="fa fa-table"></i> {{Comptes Blink}} (<?=count($config['emails'])?>)</div>
-    <?php
-    $eqLogics = blink_camera::byType('blink_camera', false);
-    $config = blink_camera::getAccountConfigDatas(false,false);
-    if ($config==null) {
-        throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-    }
-      $return=json_encode($config);
-      $cptAccount=0;
-      ?>
+        <div class="panel-heading"><i class="fa fa-table"></i> {{Comptes Blink}} (<?=count($accountList)?>)</div>
             <form class="form-horizontal">
                 <fieldset> 
                 <?php 
-                foreach ($config['emails'] as $email) {
+                foreach ($accountList as $email) {
                 // Le mot de passe n'est jamais renvoyé au navigateur : on indique seulement s'il est enregistré.
                 $hasPwd=(string) blink_camera::getConfigBlinkAccount($email['email'],'pwd') !== '';
                 // Nombre d'équipements qui utilisent ce compte (affiché dans la confirmation de suppression)
