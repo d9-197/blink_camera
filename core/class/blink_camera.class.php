@@ -386,7 +386,7 @@ class blink_camera extends eqLogic
             $lock = self::checkAndGetLock($lockId);
             self::logDebugBlinkAPIRequest('CALL['.$lockId.' '.$method.' attempt='.$attempt.']: '.$fullUrl);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false, 'base_uri' => $baseuri]);
+                $client = new GuzzleHttp\Client(['base_uri' => $baseuri]);
                 $r = $client->request($method, $fullUrl, $reqOpts);
                 self::releaseLock($lock);
             } catch (Exception $e) {
@@ -499,7 +499,7 @@ class blink_camera extends eqLogic
             $lock=self::checkAndGetLock('queryGetMedia');
             self::logDebugBlinkAPIRequest("CALL[queryGetMedia]: ".$url);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]);
+                $client = new GuzzleHttp\Client(['base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]);
                 $r = $client->request('GET', $url, [
                     'sink' => $file_path,
                     //['http_errors' => false],
@@ -532,7 +532,7 @@ class blink_camera extends eqLogic
         $lock=self::checkAndGetLock('queryPostLogin');  
         $jsonrep=null;
         try {
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]);
+            $client = new GuzzleHttp\Client(['base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]);
             $r = $client->request('POST', 'login', [
                 //['http_errors' => false],
                 ['timeout' => 1],
@@ -625,7 +625,7 @@ class blink_camera extends eqLogic
         self::logdebug('queryPostLiveview datas:'.$datas);
         try {
             $baseuri='https://rest.'.$_regionBlink.'.immedia-semi.com';
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' =>  $baseuri]);
+            $client = new GuzzleHttp\Client(['base_uri' =>  $baseuri]);
             $r = $client->request('POST',$baseuri.'/'.$url,  [
                 //['http_errors' => false],
                 ['timeout' => 1],

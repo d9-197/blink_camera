@@ -70,7 +70,7 @@ trait BlinkOAuthTrait
     // -------------------------------------------------------------------------
 
     private static function oauthDoAuthorize(CookieJar $jar, string $hardware_id, string $code_challenge): bool {
-        $client = new GuzzleHttp\Client(['verify' => false, 'cookies' => $jar, 'allow_redirects' => true]);
+        $client = new GuzzleHttp\Client(['cookies' => $jar, 'allow_redirects' => true]);
         try {
             $r = $client->request('GET', self::OAUTH_AUTHORIZE_URL, [
                 'headers' => [
@@ -101,7 +101,7 @@ trait BlinkOAuthTrait
     }
 
     private static function oauthGetCsrfToken(CookieJar $jar): ?string {
-        $client = new GuzzleHttp\Client(['verify' => false, 'cookies' => $jar, 'allow_redirects' => true]);
+        $client = new GuzzleHttp\Client(['cookies' => $jar, 'allow_redirects' => true]);
         try {
             $r    = $client->request('GET', self::OAUTH_SIGNIN_URL, [
                 'headers' => [
@@ -130,7 +130,7 @@ trait BlinkOAuthTrait
     }
 
     private static function oauthSignin(CookieJar $jar, string $email, string $password, string $csrf_token): array {
-        $client = new GuzzleHttp\Client(['verify' => false, 'cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
+        $client = new GuzzleHttp\Client(['cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
         try {
             $r = $client->request('POST', self::OAUTH_SIGNIN_URL, [
                 'headers' => [
@@ -192,7 +192,7 @@ trait BlinkOAuthTrait
     }
 
     private static function oauthVerify2FA(CookieJar $jar, string $twofa_code, string $csrf_token): array {
-        $client = new GuzzleHttp\Client(['verify' => false, 'cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
+        $client = new GuzzleHttp\Client(['cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
         try {
             $r = $client->request('POST', self::OAUTH_2FA_URL, [
                 'headers' => [
@@ -243,7 +243,7 @@ trait BlinkOAuthTrait
         $cookieDump = [];
         foreach ($jar as $c) { $cookieDump[] = $c->getName() . '=' . substr((string)$c->getValue(), 0, 8) . '…'; }
         self::logdebug('oauthGetAuthCode jar=[' . implode(', ', $cookieDump) . ']');
-        $client = new GuzzleHttp\Client(['verify' => false, 'cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
+        $client = new GuzzleHttp\Client(['cookies' => $jar, 'allow_redirects' => false, 'http_errors' => false]);
         for ($i = 0; $i < 10; $i++) {
             try {
                 $r = $client->request('GET', $url, [
@@ -282,7 +282,7 @@ trait BlinkOAuthTrait
     }
 
     private static function oauthExchangeCode(string $code, string $code_verifier, string $hardware_id): ?array {
-        $client = new GuzzleHttp\Client(['verify' => false]);
+        $client = new GuzzleHttp\Client([]);
         try {
             $r = $client->request('POST', self::OAUTH_TOKEN_URL, [
                 'headers' => [
@@ -328,7 +328,7 @@ trait BlinkOAuthTrait
      *  - tokens null, transient=false: refresh_token really refused (4xx) or unusable response
      */
     private static function oauthRefreshAccessToken(string $refresh_token, string $hardware_id): array {
-        $client = new GuzzleHttp\Client(['verify' => false, 'http_errors' => false]);
+        $client = new GuzzleHttp\Client(['http_errors' => false]);
         try {
             $r = $client->request('POST', self::OAUTH_TOKEN_URL, [
                 'headers' => [
@@ -367,7 +367,7 @@ trait BlinkOAuthTrait
      */
     private static function getTierInfoStatus(string $email): string {
         $access_token = self::getConfigBlinkAccount($email, 'token');
-        $client       = new GuzzleHttp\Client(['verify' => false, 'http_errors' => false]);
+        $client       = new GuzzleHttp\Client(['http_errors' => false]);
         try {
             $r    = $client->request('GET', self::TIER_ENDPOINT, [
                 'headers' => [
