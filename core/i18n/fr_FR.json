@@ -37,7 +37,15 @@
         "Connexion à votre compte Blink OK mais un code de vérification est nécessaire": "Connexion à votre compte Blink OK mais un code de vérification est nécessaire",
         "Connexion à votre compte Blink OK - Email de vérification nécessaire": "Connexion à votre compte Blink OK - Email de vérification nécessaire",
         "limite connexion": "limite connexion",
-        "Erreur de connexion à votre compte Blink": "Erreur de connexion à votre compte Blink"
+        "Erreur de connexion à votre compte Blink": "Erreur de connexion à votre compte Blink",
+        "Fermer": "Fermer",
+        "Supprimer TOUS les comptes Blink": "Supprimer TOUS les comptes Blink",
+        "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.": "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.",
+        "Cette action est irréversible.": "Cette action est irréversible.",
+        "Supprimer le compte Blink": "Supprimer le compte Blink",
+        "équipement(s) utilisent ce compte et ne pourront plus se connecter à Blink.": "équipement(s) utilisent ce compte et ne pourront plus se connecter à Blink.",
+        "Adresse e-mail invalide": "Adresse e-mail invalide",
+        "Ce compte existe déjà": "Ce compte existe déjà"
     },
     "plugins\/blink_camera\/desktop\/modal\/blink_camera.account.php": {
         "401 - Accès non autorisé": "401 - Accès non autorisé",
@@ -56,7 +64,17 @@
         "Vous allez recevoir un SMS de Blink avec un code pin, vous devez le renseigner ici et cliquer sur le bouton \"Envoyer\".": "Vous allez recevoir un SMS de Blink avec un code pin, vous devez le renseigner ici et cliquer sur le bouton \"Envoyer\".",
         "Code PIN de vérification": "Code PIN de vérification",
         "Envoyer": "Envoyer",
-        "Fermer": "Fermer"
+        "Fermer": "Fermer",
+        "Ajouter un compte Blink": "Ajouter un compte Blink",
+        "adresse e-mail du compte Blink": "adresse e-mail du compte Blink",
+        "Mot de passe": "Mot de passe",
+        "mot de passe du compte Blink": "mot de passe du compte Blink",
+        "Ajouter et tester la connexion": "Ajouter et tester la connexion",
+        "Le compte est ajouté puis la connexion est testée. Si Blink demande un code de vérification (SMS), le champ de saisie s'affiche juste après.": "Le compte est ajouté puis la connexion est testée. Si Blink demande un code de vérification (SMS), le champ de saisie s'affiche juste après.",
+        "Mot de passe enregistré (laisser vide pour le conserver)": "Mot de passe enregistré (laisser vide pour le conserver)",
+        "Aucun compte Blink configuré. Ajoutez-en un ci-dessus.": "Aucun compte Blink configuré. Ajoutez-en un ci-dessus.",
+        "Zone de danger": "Zone de danger",
+        "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.": "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé."
     },
     "plugins\/blink_camera\/desktop\/modal\/blink_camera.history.php": {
         "401 - Accès non autorisé": "401 - Accès non autorisé",
@@ -194,5 +212,15 @@
         "Toutes les heures":"Toutes les heures",
         "Une fois par jour":"Une fois par jour",
         "WARNING_INTERVAL":"ATTENTION : Si vous configurez une valeur trop courte, vous pouvez entrainer des erreurs avec les serveurs Blink, voir provoquer le verrouillage par Blink de votre compte !"
+    },
+    "plugins\/blink_camera\/core\/ajax\/blink_camera.ajax.php": {
+        "401 - Accès non autorisé": "401 - Accès non autorisé",
+        "Adresse e-mail invalide": "Adresse e-mail invalide",
+        "Aucune méthode correspondante à : ": "Aucune méthode correspondante à : ",
+        "Code PIN invalide": "Code PIN invalide",
+        "Fichier introuvable": "Fichier introuvable",
+        "Paramètre non autorisé": "Paramètre non autorisé",
+        "Unable to load Blink Camera configuration.": "Impossible de charger la configuration de Blink Camera.",
+        "Équipement introuvable": "Équipement introuvable"
     }
 }

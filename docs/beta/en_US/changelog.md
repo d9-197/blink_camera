@@ -1,4 +1,13 @@
 > 2026-11-29
+  + V4.0.5
+  + **"Blink accounts" window: ergonomics**:
+  + **Adding an account**: single form (e-mail + password), address validation and duplicate detection before sending, Enter key supported, "Add and test connection" button (the connection is tested right after adding and the PIN code field is displayed if Blink asks for it). Without a password, focus goes to the new account's password field.
+  + **Deletion protected by a confirmation**: deleting an account and "Delete all accounts" (which had none) now ask for confirmation, showing how many equipments use the account. "Delete all accounts" is now red, in a separate "Danger zone".
+  + The list shows the number of accounts and a message when it is empty. The window is cleanly reloaded after each addition or deletion.
+  + Fix: deleting an account now really removes its entry from the configuration (it used to leave an empty entry).
+  + English translations of the new texts of the accounts window and of the AJAX error messages (`core/i18n`).
+
+> 2026-11-29
   + V4.0.4
   + **Security fixes (batch 2)**:
   + **Blink password**: the "Blink accounts" window is restricted to administrators and no longer injects the decrypted password into the page. An empty field keeps the stored password (saving an empty password is refused server-side).

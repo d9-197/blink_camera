@@ -326,20 +326,25 @@ class blink_camera extends eqLogic
     }
     public static function delConfigBlinkAccount(string $email) {
         $accounts=config::byKey('configBlinkAccounts','blink_camera');
-        //self::logdebug('setConfigBlinkAccount ('.$email.') '.$key.':'.$value);
-        $accountIndex=0;
+        if (!is_array($accounts)) {
+            return true;
+        }
+        $kept=array();
         $updated=false;
         foreach($accounts as $account) {
-            if ($account['email'] == $email) {
-//                self::logdebug('setConfigBlinkAccount account found: '. print_r($account,true));
-                $account=array();;
+            // On retire le compte demandé ainsi que les entrées vides laissées par d'anciennes suppressions
+            if (!is_array($account) || !isset($account['email'])) {
                 $updated=true;
+                continue;
             }
-            $accountsObj[]=$account;
-            $accountIndex++;
-        } 
+            if ($account['email'] == $email) {
+                $updated=true;
+                continue;
+            }
+            $kept[]=$account;
+        }
         if ($updated==true) {
-            config::save('configBlinkAccounts',json_encode($accountsObj),'blink_camera');
+            config::save('configBlinkAccounts',json_encode($kept),'blink_camera');
         }
         return true;
     }
