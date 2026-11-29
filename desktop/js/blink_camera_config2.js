@@ -469,60 +469,142 @@ function updateConfigAccount(email, key, value) {
     }
   });
 }
-function reinitAccounts() {
-  domUtils.ajax({
-    type: "POST",
-    async: false,
-    url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-    data: {
-      action: "reinit_cfg_account"
-    },
-    dataType: 'json',
-    error: function (request, status, error) {
-      handleAjaxError(request, status, error, document.getElementById('div_alert'));
-    },
-    success: function (data) {
-      $res = JSON.parse(JSON.parse(data.result));
-      if ($res.status != "true") {
-        jeedomUtils.showAlert({ message: "{{Erreur lors de la réinitialisation de la configuration des comptes}}", level: 'warning' });
-      }
-      return;
-    }
+function blinkEscapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
+}
+// Demande de confirmation (boîte de dialogue Jeedom, window.confirm en repli) avant une action destructrice
+function blinkConfirm(message, callback) {
+  if (typeof jeeDialog !== 'undefined' && typeof jeeDialog.confirm === 'function') {
+    jeeDialog.confirm(message, function (result) {
+      if (result) { callback(); }
+    });
+  } else if (window.confirm(message.replace(/<[^>]*>/g, ' '))) {
+    callback();
+  }
+}
+// Recharge la fenêtre des comptes (ferme la fenêtre ouverte puis la rouvre)
+function reloadAccountDialog() {
+  var dlg = document.getElementById('md_blinkAccounts');
+  if (dlg && dlg._jeeDialog) { dlg._jeeDialog.destroy(); }
   openAccount();
 }
-function removeConfigAccount(email) {
-  domUtils.ajax({
-    type: "POST",
-    async: false,
-    url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-    data: {
-      action: "remove_cfg_account",
-      email: email
-    },
-    dataType: 'json',
-    error: function (request, status, error) {
-      handleAjaxError(request, status, error, document.getElementById('div_alert'));
-    },
-    success: function (data) {
-      $res = JSON.parse(JSON.parse(data.result));
-      if ($res.status != "true") {
-        jeedomUtils.showAlert({ message: "{{Erreur lors de la mise à jour de la configuration du compte}}", level: 'warning' });
+function reinitAccounts() {
+  var button = document.getElementById('bt_reinit');
+  var count = button ? (parseInt(button.getAttribute('data-count'), 10) || 0) : 0;
+  var message = '{{Supprimer TOUS les comptes Blink}} (' + count + ') ?'
+    + '<br><br><span class="text-danger">{{Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.}}</span>'
+    + '<br><br>{{Cette action est irréversible.}}';
+  blinkConfirm(message, function () {
+    domUtils.ajax({
+      type: "POST",
+      async: false,
+      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
+      data: {
+        action: "reinit_cfg_account"
+      },
+      dataType: 'json',
+      error: function (request, status, error) {
+        handleAjaxError(request, status, error, document.getElementById('div_alert'));
+      },
+      success: function (data) {
+        $res = JSON.parse(JSON.parse(data.result));
+        if ($res.status != "true") {
+          jeedomUtils.showAlert({ message: "{{Erreur lors de la réinitialisation de la configuration des comptes}}", level: 'warning' });
+        }
+        return;
       }
-      return;
-    }
+    });
+    reloadAccountDialog();
   });
-  openAccount();
+}
+function removeConfigAccount(accountNumber) {
+  var email = document.getElementById("email_" + accountNumber).value;
+  var button = document.getElementById("bt_del_account_" + accountNumber);
+  var eqCount = button ? (parseInt(button.getAttribute('data-eqcount'), 10) || 0) : 0;
+  var message = '{{Supprimer le compte Blink}} <b>' + blinkEscapeHtml(email) + '</b> ?';
+  if (eqCount > 0) {
+    message += '<br><br><span class="text-danger">' + eqCount + ' {{équipement(s) utilisent ce compte et ne pourront plus se connecter à Blink.}}</span>';
+  }
+  message += '<br><br>{{Cette action est irréversible.}}';
+  blinkConfirm(message, function () {
+    domUtils.ajax({
+      type: "POST",
+      async: false,
+      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
+      data: {
+        action: "remove_cfg_account",
+        email: email
+      },
+      dataType: 'json',
+      error: function (request, status, error) {
+        handleAjaxError(request, status, error, document.getElementById('div_alert'));
+      },
+      success: function (data) {
+        $res = JSON.parse(JSON.parse(data.result));
+        if ($res.status != "true") {
+          jeedomUtils.showAlert({ message: "{{Erreur lors de la mise à jour de la configuration du compte}}", level: 'warning' });
+        }
+        return;
+      }
+    });
+    reloadAccountDialog();
+  });
 }
 function savePwd(accountNumber) {
   // Champ vide = on conserve le mot de passe enregistré (il n'est jamais renvoyé au navigateur)
   if (document.getElementById("pwd_" + accountNumber).value === '') { return; }
   updateConfigAccount(document.getElementById("email_" + accountNumber).value, 'pwd', document.getElementById("pwd_" + accountNumber).value);
 };
-function addAccount(email) {
+function addAccount() {
+  var emailInput = document.getElementById('new_email');
+  var pwdInput = document.getElementById('new_pwd');
+  var button = document.getElementById('bt_new_account');
+  var email = emailInput.value.trim();
+  var pwd = pwdInput ? pwdInput.value : '';
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    jeedomUtils.showAlert({ message: "{{Adresse e-mail invalide}}", level: 'warning' });
+    emailInput.focus();
+    return;
+  }
+  var exists = false;
+  document.querySelectorAll('input[id^="email_"]').forEach(function (input) {
+    if (input.value.toLowerCase() === email.toLowerCase()) { exists = true; }
+  });
+  if (exists) {
+    jeedomUtils.showAlert({ message: "{{Ce compte existe déjà}}", level: 'warning' });
+    emailInput.focus();
+    return;
+  }
+  if (button) { button.disabled = true; }
   updateConfigAccount(email, 'new', 'xxx');
-  openAccount();
+  if (pwd !== '') { updateConfigAccount(email, 'pwd', pwd); }
+  // La fenêtre est rechargée : le test de connexion (ou le focus sur le mot de passe) se fait à la fin du chargement
+  window.blinkPendingAccount = { email: email, test: pwd !== '' };
+  reloadAccountDialog();
 };
+// Appelée à la fin du chargement de la fenêtre des comptes
+function blinkAccountDialogReady() {
+  var pending = window.blinkPendingAccount;
+  window.blinkPendingAccount = null;
+  var newEmail = document.getElementById('new_email');
+  if (!pending) {
+    if (newEmail) { newEmail.focus(); }
+    return;
+  }
+  var found = null;
+  document.querySelectorAll('input[id^="email_"]').forEach(function (input) {
+    if (input.value === pending.email) { found = input.id.replace('email_', ''); }
+  });
+  if (found === null) { return; }
+  if (pending.test) {
+    checkConnexionBlink(found);
+  } else {
+    var pwd = document.getElementById('pwd_' + found);
+    if (pwd) { pwd.focus(); pwd.scrollIntoView({ block: 'center' }); }
+  }
+}
 function checkConnexionBlink(accountNumber) {
   savePwd(accountNumber);
   domUtils.ajax({
