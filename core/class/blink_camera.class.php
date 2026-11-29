@@ -53,6 +53,9 @@ class blink_camera extends eqLogic
     // /oauth/v2/signin call, so retrying too fast invalidates the code the user is holding and
     // eventually trips Blink's own "2fa_rate_limit_exceeded" 429 lockout (600s cooldown).
     const OAUTH_PENDING_TTL    = 300;
+    // Consecutive transient refresh failures (network/DNS/5xx/429) tolerated before giving up on the
+    // stored session and falling back to a full OAuth flow (cron is hourly: 24 ~ one day of outage).
+    const OAUTH_MAX_TRANSIENT_FAILURES = 24;
     /*     * *************************Attributs****************************** */
     const FORMAT_DATETIME="Y-m-d\TH:i:sT" ;
     const FORMAT_DATETIME_OUT="Y-m-d_His" ;
@@ -342,9 +345,10 @@ class blink_camera extends eqLogic
             self::logdebug('tryRefreshToken('.$email.'): missing refresh_token or hardware_id');
             return false;
         }
-        $tokens = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+        $res    = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+        $tokens = $res['tokens'];
         if (!$tokens || empty($tokens['access_token'])) {
-            self::logdebug('tryRefreshToken('.$email.'): refresh failed');
+            self::logdebug('tryRefreshToken('.$email.'): refresh failed'.($res['transient'] ? ' (transient)' : ''));
             return false;
         }
         self::setConfigBlinkAccount($email, 'token', $tokens['access_token']);
@@ -708,18 +712,34 @@ class blink_camera extends eqLogic
             $refreshToken = self::getConfigBlinkAccount($email, 'refresh_token');
             $hardwareId   = self::getConfigBlinkAccount($email, 'oauth_hardware_id');
             if ($refreshToken && $hardwareId) {
-                $tokens = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+                $res    = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+                $tokens = $res['tokens'];
+                $transient = $res['transient'];
                 if ($tokens && !empty($tokens['access_token'])) {
                     self::setConfigBlinkAccount($email, 'token', $tokens['access_token']);
                     if (!empty($tokens['refresh_token'])) {
                         self::setConfigBlinkAccount($email, 'refresh_token', $tokens['refresh_token']);
                     }
-                    if (self::getTierInfo($email)) {
+                    $tier = self::getTierInfoStatus($email);
+                    if ($tier === 'ok') {
                         self::setConfigBlinkAccount($email, 'verif', 'true');
+                        self::setConfigBlinkAccount($email, 'refresh_transient_failures', '0');
                         self::logdebug('getToken: refresh_token success');
                         return true;
                     }
+                    // New tokens are already stored: on a transient tier_info failure keep them.
+                    $transient = ($tier === 'transient');
                 }
+                if ($transient) {
+                    $fails = (int) self::getConfigBlinkAccount($email, 'refresh_transient_failures') + 1;
+                    if ($fails < self::OAUTH_MAX_TRANSIENT_FAILURES) {
+                        self::setConfigBlinkAccount($email, 'refresh_transient_failures', (string) $fails);
+                        self::logdebug('getToken: transient failure #'.$fails.' (network/server), session kept, retry at next cron');
+                        return false;
+                    }
+                    self::logerror('getToken('.$email.'): '.$fails.' consecutive transient refresh failures, falling back to full OAuth');
+                }
+                self::setConfigBlinkAccount($email, 'refresh_transient_failures', '0');
                 self::logdebug('getToken: refresh_token failed, falling back to full OAuth');
             }
         }
