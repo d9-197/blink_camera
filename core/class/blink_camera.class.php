@@ -99,21 +99,42 @@ class blink_camera extends eqLogic
         $string = str_replace(' ', '-', $string); // Replaces all spaces with hyphens.
         return preg_replace('/[^A-Za-z0-9]/', $replacement, $string); // Removes special chars.
      }
+    /**
+     * Masque les secrets et données personnelles avant écriture dans le log : jetons, mots de passe,
+     * code PIN, en-têtes Authorization, numéros de série / MAC / IP, adresses e-mail (partiellement).
+     */
+    public static function redactForLog($message) {
+        if (!is_string($message) || $message === '') { return $message; }
+        $secretKeys = 'token|access_token|refresh_token|id_token|pwd|pwd_prev|password|pin|code_verifier|csrf|csrf_token|authorization|apikey|api_key|secret|sealed_secret|webhook_token';
+        // print_r : [key] => value
+        $message = preg_replace('/(\[(?:' . $secretKeys . ')\]\s*=>\s*)[^\r\n]+/i', '$1***', $message);
+        $message = preg_replace('/(\[(?:serial|mac|ip_address)\]\s*=>\s*)([^\r\n\s]{2})[^\r\n]*/i', '$1$2***', $message);
+        // JSON : "key":"value"
+        $message = preg_replace('/("(?:' . $secretKeys . ')"\s*:\s*")[^"]*(")/i', '$1***$2', $message);
+        // key=value (URL, texte)
+        $message = preg_replace('/\b(' . $secretKeys . ')=[^\s&,;"\']+/i', '$1=***', $message);
+        // En-tête Bearer
+        $message = preg_replace('/(Bearer\s+)[A-Za-z0-9._~+\/=-]{8,}/i', '$1***', $message);
+        // Adresses e-mail : on garde le premier caractère et le domaine
+        $message = preg_replace('/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '$1***@$2', $message);
+        return $message;
+    }
+
     public static function logdebug($message) {
-        log::add('blink_camera','debug',$message);
+        log::add('blink_camera','debug',self::redactForLog($message));
         return;
     }
 
     public static function loginfo($message) {
-        log::add('blink_camera','info',$message);
+        log::add('blink_camera','info',self::redactForLog($message));
     }
 
     public static function logerror($message) {
-        log::add('blink_camera','error',$message);
+        log::add('blink_camera','error',self::redactForLog($message));
     }
 
     public static function logwarn($message) {
-        log::add('blink_camera','warning',$message);
+        log::add('blink_camera','warning',self::redactForLog($message));
     }
     public static function searchForFile($fileToSearchFor){
         foreach (glob($fileToSearchFor) as $filesFound) {
@@ -465,12 +486,21 @@ class blink_camera extends eqLogic
      * Returns true if a matching camera was found and updated.
      */
     public static function handleDetectionNotification(array $payload): bool {
-        $networkId = isset($payload['network_id']) ? (string)$payload['network_id'] : '';
-        $cameraId  = isset($payload['camera_id'])  ? (string)$payload['camera_id']  : '';
-        $source    = isset($payload['source'])     ? (string)$payload['source']     : 'pir';
-        $timestamp = isset($payload['timestamp']) && $payload['timestamp'] !== ''
+        $networkId = isset($payload['network_id']) && is_scalar($payload['network_id']) ? (string)$payload['network_id'] : '';
+        $cameraId  = isset($payload['camera_id'])  && is_scalar($payload['camera_id'])  ? (string)$payload['camera_id']  : '';
+        $source    = isset($payload['source']) && is_scalar($payload['source']) ? (string)$payload['source'] : 'pir';
+        $timestamp = isset($payload['timestamp']) && is_scalar($payload['timestamp']) && $payload['timestamp'] !== ''
             ? (string)$payload['timestamp']
             : date(self::FORMAT_DATETIME_OUT);
+        // Champs issus d'un appel externe : on n'accepte que des valeurs courtes et sans caractère de contrôle.
+        if (!preg_match('/^[A-Za-z0-9_-]{1,32}$/', $source)) {
+            $source = 'unknown';
+        }
+        if (!preg_match('/^[0-9T:_+.Z -]{1,40}$/', $timestamp)) {
+            $timestamp = date(self::FORMAT_DATETIME_OUT);
+        }
+        if (!preg_match('/^[0-9A-Za-z_-]{0,64}$/', $networkId)) { $networkId = ''; }
+        if (!preg_match('/^[0-9A-Za-z_-]{0,64}$/', $cameraId)) { $cameraId = ''; }
         if ($networkId === '' || $cameraId === '') {
             self::logwarn('handleDetectionNotification: missing network_id or camera_id');
             return false;

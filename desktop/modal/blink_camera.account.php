@@ -2,7 +2,8 @@
 
 
 <?php
-if (!isConnect()) {
+// Gestion des comptes Blink (identifiants) : administrateurs uniquement.
+if (!isConnect('admin')) {
     throw new Exception('{{401 - Accès non autorisé}}');
 }
 
@@ -43,8 +44,8 @@ if (!isConnect()) {
                 <fieldset> 
                 <?php 
                 foreach ($config['emails'] as $email) {
-                $cryptedPwd=blink_camera::getConfigBlinkAccount($email['email'],'pwd');
-                $pwd=utils::decrypt($cryptedPwd);
+                // Le mot de passe n'est jamais renvoyé au navigateur : on indique seulement s'il est enregistré.
+                $hasPwd=(string) blink_camera::getConfigBlinkAccount($email['email'],'pwd') !== '';
                 ?>
                     <div class="form-group">
                         <div class="col-sm-3">
@@ -77,8 +78,10 @@ if (!isConnect()) {
                         </div>
                     </div>
                     <script>
-                        document.getElementById("email_<?=$cptAccount?>").value='<?=$email['email']?>';
-                        document.getElementById("pwd_<?=$cptAccount?>").value='<?=$pwd?>';
+                        document.getElementById("email_<?=$cptAccount?>").value=<?=json_encode((string) $email['email'], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+                        <?php if ($hasPwd) { ?>
+                        document.getElementById("pwd_<?=$cptAccount?>").placeholder='{{Mot de passe enregistré (laisser vide pour le conserver)}}';
+                        <?php } ?>
                         document.querySelector('#verifdiv_<?=$cptAccount?>').unseen();
                         //checkConnexionBlink(<?=$cptAccount?>);
                     </script>

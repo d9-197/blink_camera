@@ -1,4 +1,14 @@
 > 2026-11-29
+  + V4.0.4
+  + **Correctifs de sécurité (lot 2)** :
+  + **Mot de passe Blink** : la fenêtre « Comptes Blink » est réservée aux administrateurs et n'injecte plus le mot de passe déchiffré dans la page. Un champ laissé vide conserve le mot de passe enregistré (l'enregistrement d'un mot de passe vide est refusé côté serveur).
+  + **Journaux** : les secrets (jetons, mots de passe, code PIN, en-têtes `Authorization`/`Bearer`, `code_verifier`) sont masqués avant écriture dans le log, ainsi que les numéros de série, adresses MAC/IP et la partie locale des adresses e-mail. Les actions AJAX ne journalisent plus les valeurs de configuration des comptes.
+  + **Actions AJAX** : l'équipement (`ideq`) doit exister et appartenir au plugin, l'adresse e-mail et le code PIN sont validés, `update_cfg_account` n'accepte que les clés `pwd`, `new` et `verif`. Les réponses `getNetwork` / `getCamera` sont construites avec `json_encode` (les noms contenant des guillemets ne cassent plus la réponse).
+  + **Webhook de détection** : limitation des essais de jeton invalides (10 par 5 minutes et par adresse, un appel avec le bon jeton n'est jamais bloqué), taille du corps limitée à 16 Kio, champs `source`, `timestamp`, `network_id` et `camera_id` validés. Le jeton reste accepté dans l'URL mais l'en-tête `X-Blink-Token` est à privilégier (l'URL apparaît dans les journaux des serveurs web).
+  + L'identifiant de device OAuth est généré avec `random_bytes` (UUID v4) au lieu de `mt_rand`.
+  + Les valeurs injectées dans le JavaScript des fenêtres Comptes et Historique sont encodées avec `json_encode`.
+
+> 2026-11-29
   + V4.0.3
   + **Correctif majeur : nouveaux clips non détectés depuis le 19/11 (stockage cloud)** : Blink n'alimente plus l'ancien endpoint `media/changed` (v2) ; l'application officielle utilise désormais `POST /api/v4/accounts/{id}/media`. Le plugin lit maintenant cette liste (pagination par curseur `pagination_key`, 200 clips par page) et la convertit au format interne. Les clips des caméras (y compris `liveview`) sont de nouveau détectés et téléchargés.
   + **ATTENTION** : les identifiants des clips changent avec l'API v4. Après mise à jour, les derniers clips (jusqu'à `nb_max_video` par caméra) sont retéléchargés sous leur nouvel identifiant et les anciens fichiers locaux, qui ne correspondent plus à la liste du cloud, sont supprimés au nettoyage horaire.

@@ -242,9 +242,9 @@ foreach ($videoFiltered as $date => $videoByDate) {
                     ?>
                     <script>
                         document.querySelector('.bt_removefile_<?=$cptVideo?>').addEventListener('click', function(event) {
-                            var filename = "/<?=$file?>";
-                            var idEquipment = "<?=$blink_camera->getId()?>";
-                            var direct = "<?=$dir?>";
+                            var filename = <?=json_encode('/' . $file, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+                            var idEquipment = <?=json_encode((string) $blink_camera->getId(), JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+                            var direct = <?=json_encode((string) $dir, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
                             var card = event.target.closest('.blink_cardVideo');
                             if(event.target.getAttribute('data-day') == 1){
                                 card = event.target.closest('.blink_cardVideo');
