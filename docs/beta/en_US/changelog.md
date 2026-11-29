@@ -1,5 +1,6 @@
 > 2026-11-29
   + V4.0.2
+  + **OAuth session kept on transient refresh failures**: transient errors (network/DNS/timeout, 5xx, 429, 408) during token refresh or `tier_info` retrieval are now distinguished from real refusals (4xx). A transient error keeps the stored session and the refresh is retried at the next cron, which avoids needlessly asking for an SMS PIN code (2FA) again. After 24 consecutive transient failures (about 1 day of outage), the plugin falls back to a full OAuth authentication.
   + **Security fixes**:
   + **TLS verification re-enabled** on all HTTPS calls to Blink (the `verify => false` option has been removed): credentials and tokens no longer travel without certificate checking. **WARNING**: a server without an up-to-date CA certificate bundle will no longer be able to reach Blink.
   + **Archive download** (`downloadFiles.php`, `downloadFilesZip.php`): no more shell calls (`system`/`tar`), archives are built in PHP. The folder must be inside `medias/`, the filter is restricted to `A-Z a-z 0-9 _ . * -` characters, the archive name is sanitized. Administrators only.

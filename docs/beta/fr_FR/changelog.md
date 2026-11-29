@@ -1,5 +1,6 @@
 > 2026-11-29
   + V4.0.2
+  + **Session OAuth conservée en cas d'échec temporaire du rafraîchissement** : les erreurs transitoires (réseau/DNS/timeout, 5xx, 429, 408) lors du renouvellement du jeton ou de la récupération du `tier_info` se distinguent désormais des refus réels (4xx). Une erreur transitoire conserve la session enregistrée et le rafraîchissement est retenté au cron suivant, ce qui évite de redemander un code PIN SMS (2FA) inutilement. Après 24 échecs transitoires consécutifs (environ 1 jour de panne), le plugin retombe sur une authentification OAuth complète.
   + **Correctifs de sécurité** :
   + **Vérification TLS réactivée** sur tous les appels HTTPS vers Blink (l'option `verify => false` a été retirée) : les identifiants et jetons ne transitent plus sans contrôle du certificat. **ATTENTION** : un serveur sans bundle de certificats CA à jour ne pourra plus joindre Blink.
   + **Téléchargement d'archives** (`downloadFiles.php`, `downloadFilesZip.php`) : plus aucun appel au shell (`system`/`tar`), les archives sont générées en PHP. Le dossier doit se trouver dans `medias/`, le filtre est limité aux caractères `A-Z a-z 0-9 _ . * -`, le nom d'archive est assaini. Réservé aux administrateurs.
