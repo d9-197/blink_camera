@@ -1,4 +1,14 @@
 > 2026-11-29
+  + V4.0.3
+  + **Major fix: new clips not detected since 11/19 (cloud storage)**: Blink no longer feeds the old `media/changed` (v2) endpoint; the official app now uses `POST /api/v4/accounts/{id}/media`. The plugin now reads that list (cursor pagination with `pagination_key`, 200 clips per page) and converts it to its internal format. Camera clips (including `liveview`) are detected and downloaded again.
+  + **WARNING**: clip identifiers change with the v4 API. After the update, the latest clips (up to `nb_max_video` per camera) are downloaded again under their new identifier, and old local files that no longer match the cloud list are deleted by the hourly cleanup.
+  + Deleting a clip **on the Blink cloud** is not possible for v4 clips (the old delete endpoint does not know them): only the local file is deleted.
+  + **Security**: only the path of the media URLs returned by Blink is kept, the token is never sent to a host other than the Blink API.
+  + **Robustness**: a failed media download no longer leaves an empty file (which was then considered present); if reading the clip list fails, no local file is deleted.
+  + `reformatVideoDatas()` builds its JSON with `json_encode` (camera names containing quotes no longer break the list).
+  + Removed the temporary `[TMP-DIAG]` and `[TMP-DIAG-V4]` diagnostic lines.
+
+> 2026-11-29
   + V4.0.2
   + **Last clip detection (test)**: `getLastEvent()` only read page 1 of the Blink `media/changed` API although the clip order is not chronological from one page to another. All pages are now scanned (until an empty page, 10 max) and the most recent clip is kept. 60 s cache of raw pages to limit Blink calls. Temporary `[TMP-DIAG]` diagnostic lines in the log.
   + **OAuth session kept on transient refresh failures**: transient errors (network/DNS/timeout, 5xx, 429, 408) during token refresh or `tier_info` retrieval are now distinguished from real refusals (4xx). A transient error keeps the stored session and the refresh is retried at the next cron, which avoids needlessly asking for an SMS PIN code (2FA) again. After 24 consecutive transient failures (about 1 day of outage), the plugin falls back to a full OAuth authentication.
