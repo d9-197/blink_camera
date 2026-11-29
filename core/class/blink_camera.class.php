@@ -53,6 +53,9 @@ class blink_camera extends eqLogic
     // /oauth/v2/signin call, so retrying too fast invalidates the code the user is holding and
     // eventually trips Blink's own "2fa_rate_limit_exceeded" 429 lockout (600s cooldown).
     const OAUTH_PENDING_TTL    = 300;
+    // Consecutive transient refresh failures (network/DNS/5xx/429) tolerated before giving up on the
+    // stored session and falling back to a full OAuth flow (cron is hourly: 24 ~ one day of outage).
+    const OAUTH_MAX_TRANSIENT_FAILURES = 24;
     /*     * *************************Attributs****************************** */
     const FORMAT_DATETIME="Y-m-d\TH:i:sT" ;
     const FORMAT_DATETIME_OUT="Y-m-d_His" ;
@@ -96,21 +99,42 @@ class blink_camera extends eqLogic
         $string = str_replace(' ', '-', $string); // Replaces all spaces with hyphens.
         return preg_replace('/[^A-Za-z0-9]/', $replacement, $string); // Removes special chars.
      }
+    /**
+     * Masque les secrets et données personnelles avant écriture dans le log : jetons, mots de passe,
+     * code PIN, en-têtes Authorization, numéros de série / MAC / IP, adresses e-mail (partiellement).
+     */
+    public static function redactForLog($message) {
+        if (!is_string($message) || $message === '') { return $message; }
+        $secretKeys = 'token|access_token|refresh_token|id_token|pwd|pwd_prev|password|pin|code_verifier|csrf|csrf_token|authorization|apikey|api_key|secret|sealed_secret|webhook_token';
+        // print_r : [key] => value
+        $message = preg_replace('/(\[(?:' . $secretKeys . ')\]\s*=>\s*)[^\r\n]+/i', '$1***', $message);
+        $message = preg_replace('/(\[(?:serial|mac|ip_address)\]\s*=>\s*)([^\r\n\s]{2})[^\r\n]*/i', '$1$2***', $message);
+        // JSON : "key":"value"
+        $message = preg_replace('/("(?:' . $secretKeys . ')"\s*:\s*")[^"]*(")/i', '$1***$2', $message);
+        // key=value (URL, texte)
+        $message = preg_replace('/\b(' . $secretKeys . ')=[^\s&,;"\']+/i', '$1=***', $message);
+        // En-tête Bearer
+        $message = preg_replace('/(Bearer\s+)[A-Za-z0-9._~+\/=-]{8,}/i', '$1***', $message);
+        // Adresses e-mail : on garde le premier caractère et le domaine
+        $message = preg_replace('/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '$1***@$2', $message);
+        return $message;
+    }
+
     public static function logdebug($message) {
-        log::add('blink_camera','debug',$message);
+        log::add('blink_camera','debug',self::redactForLog($message));
         return;
     }
 
     public static function loginfo($message) {
-        log::add('blink_camera','info',$message);
+        log::add('blink_camera','info',self::redactForLog($message));
     }
 
     public static function logerror($message) {
-        log::add('blink_camera','error',$message);
+        log::add('blink_camera','error',self::redactForLog($message));
     }
 
     public static function logwarn($message) {
-        log::add('blink_camera','warning',$message);
+        log::add('blink_camera','warning',self::redactForLog($message));
     }
     public static function searchForFile($fileToSearchFor){
         foreach (glob($fileToSearchFor) as $filesFound) {
@@ -342,9 +366,10 @@ class blink_camera extends eqLogic
             self::logdebug('tryRefreshToken('.$email.'): missing refresh_token or hardware_id');
             return false;
         }
-        $tokens = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+        $res    = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+        $tokens = $res['tokens'];
         if (!$tokens || empty($tokens['access_token'])) {
-            self::logdebug('tryRefreshToken('.$email.'): refresh failed');
+            self::logdebug('tryRefreshToken('.$email.'): refresh failed'.($res['transient'] ? ' (transient)' : ''));
             return false;
         }
         self::setConfigBlinkAccount($email, 'token', $tokens['access_token']);
@@ -353,6 +378,18 @@ class blink_camera extends eqLogic
         }
         self::logdebug('tryRefreshToken('.$email.'): success');
         return true;
+    }
+
+    /**
+     * Options Guzzle pour les appels à l'API REST Blink (hôtes rest.<region>.immedia-semi.com).
+     * Le certificat servi par ces hôtes (à deux niveaux sous immedia-semi.com) ne correspond pas
+     * au nom demandé : la vérification TLS y échoue (cURL error 60). Elle reste donc désactivée
+     * UNIQUEMENT pour ces hôtes. Les appels d'authentification (api.oauth.blink.com) sont vérifiés.
+     * TODO : repasser en vérification complète si un hôte au certificat valide est confirmé
+     * (ex. rest-<region>.immedia-semi.com, déjà utilisé et vérifié pour tier_info).
+     */
+    private static function restClientOptions(array $opts = []): array {
+        return array_merge(['verify' => false], $opts);
     }
 
     public static function apiCall(string $email, string $method, string $url, array $opts = [], string $lockId = 'apiCall') {
@@ -382,7 +419,7 @@ class blink_camera extends eqLogic
             $lock = self::checkAndGetLock($lockId);
             self::logDebugBlinkAPIRequest('CALL['.$lockId.' '.$method.' attempt='.$attempt.']: '.$fullUrl);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false, 'base_uri' => $baseuri]);
+                $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => $baseuri]));
                 $r = $client->request($method, $fullUrl, $reqOpts);
                 self::releaseLock($lock);
             } catch (Exception $e) {
@@ -449,12 +486,21 @@ class blink_camera extends eqLogic
      * Returns true if a matching camera was found and updated.
      */
     public static function handleDetectionNotification(array $payload): bool {
-        $networkId = isset($payload['network_id']) ? (string)$payload['network_id'] : '';
-        $cameraId  = isset($payload['camera_id'])  ? (string)$payload['camera_id']  : '';
-        $source    = isset($payload['source'])     ? (string)$payload['source']     : 'pir';
-        $timestamp = isset($payload['timestamp']) && $payload['timestamp'] !== ''
+        $networkId = isset($payload['network_id']) && is_scalar($payload['network_id']) ? (string)$payload['network_id'] : '';
+        $cameraId  = isset($payload['camera_id'])  && is_scalar($payload['camera_id'])  ? (string)$payload['camera_id']  : '';
+        $source    = isset($payload['source']) && is_scalar($payload['source']) ? (string)$payload['source'] : 'pir';
+        $timestamp = isset($payload['timestamp']) && is_scalar($payload['timestamp']) && $payload['timestamp'] !== ''
             ? (string)$payload['timestamp']
             : date(self::FORMAT_DATETIME_OUT);
+        // Champs issus d'un appel externe : on n'accepte que des valeurs courtes et sans caractère de contrôle.
+        if (!preg_match('/^[A-Za-z0-9_-]{1,32}$/', $source)) {
+            $source = 'unknown';
+        }
+        if (!preg_match('/^[0-9T:_+.Z -]{1,40}$/', $timestamp)) {
+            $timestamp = date(self::FORMAT_DATETIME_OUT);
+        }
+        if (!preg_match('/^[0-9A-Za-z_-]{0,64}$/', $networkId)) { $networkId = ''; }
+        if (!preg_match('/^[0-9A-Za-z_-]{0,64}$/', $cameraId)) { $cameraId = ''; }
         if ($networkId === '' || $cameraId === '') {
             self::logwarn('handleDetectionNotification: missing network_id or camera_id');
             return false;
@@ -495,7 +541,7 @@ class blink_camera extends eqLogic
             $lock=self::checkAndGetLock('queryGetMedia');
             self::logDebugBlinkAPIRequest("CALL[queryGetMedia]: ".$url);
             try {
-                $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]);
+                $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]));
                 $r = $client->request('GET', $url, [
                     'sink' => $file_path,
                     //['http_errors' => false],
@@ -528,7 +574,7 @@ class blink_camera extends eqLogic
         $lock=self::checkAndGetLock('queryPostLogin');  
         $jsonrep=null;
         try {
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]);
+            $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]));
             $r = $client->request('POST', 'login', [
                 //['http_errors' => false],
                 ['timeout' => 1],
@@ -621,7 +667,7 @@ class blink_camera extends eqLogic
         self::logdebug('queryPostLiveview datas:'.$datas);
         try {
             $baseuri='https://rest.'.$_regionBlink.'.immedia-semi.com';
-            $client = new GuzzleHttp\Client(['verify' => false,'base_uri' =>  $baseuri]);
+            $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' =>  $baseuri]));
             $r = $client->request('POST',$baseuri.'/'.$url,  [
                 //['http_errors' => false],
                 ['timeout' => 1],
@@ -708,18 +754,34 @@ class blink_camera extends eqLogic
             $refreshToken = self::getConfigBlinkAccount($email, 'refresh_token');
             $hardwareId   = self::getConfigBlinkAccount($email, 'oauth_hardware_id');
             if ($refreshToken && $hardwareId) {
-                $tokens = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+                $res    = self::oauthRefreshAccessToken($refreshToken, $hardwareId);
+                $tokens = $res['tokens'];
+                $transient = $res['transient'];
                 if ($tokens && !empty($tokens['access_token'])) {
                     self::setConfigBlinkAccount($email, 'token', $tokens['access_token']);
                     if (!empty($tokens['refresh_token'])) {
                         self::setConfigBlinkAccount($email, 'refresh_token', $tokens['refresh_token']);
                     }
-                    if (self::getTierInfo($email)) {
+                    $tier = self::getTierInfoStatus($email);
+                    if ($tier === 'ok') {
                         self::setConfigBlinkAccount($email, 'verif', 'true');
+                        self::setConfigBlinkAccount($email, 'refresh_transient_failures', '0');
                         self::logdebug('getToken: refresh_token success');
                         return true;
                     }
+                    // New tokens are already stored: on a transient tier_info failure keep them.
+                    $transient = ($tier === 'transient');
                 }
+                if ($transient) {
+                    $fails = (int) self::getConfigBlinkAccount($email, 'refresh_transient_failures') + 1;
+                    if ($fails < self::OAUTH_MAX_TRANSIENT_FAILURES) {
+                        self::setConfigBlinkAccount($email, 'refresh_transient_failures', (string) $fails);
+                        self::logdebug('getToken: transient failure #'.$fails.' (network/server), session kept, retry at next cron');
+                        return false;
+                    }
+                    self::logerror('getToken('.$email.'): '.$fails.' consecutive transient refresh failures, falling back to full OAuth');
+                }
+                self::setConfigBlinkAccount($email, 'refresh_transient_failures', '0');
                 self::logdebug('getToken: refresh_token failed, falling back to full OAuth');
             }
         }
@@ -959,31 +1021,27 @@ class blink_camera extends eqLogic
 
     public function reformatVideoDatas(array $jsonin)
     {
-        $jsonstr= "[";
-        $cpt=0;
+        $out = array();
+        $networkId = (string) $this->getConfiguration('network_id');
+        $cameraId  = (string) $this->getConfiguration('camera_id');
         foreach ($jsonin['media'] as $media) {
-            if ($this->getConfiguration('network_id')==$media['network_id']) {
-                if ($this->getConfiguration('camera_id')==$media['device_id']) {
-                    if ($cpt>0) {
-                        $jsonstr=$jsonstr.",";
-                    }
-                    $cpt++;
-                    $jsonstr=$jsonstr."{\"deleted\":";
-                    if ($media['deleted']) {
-                        $jsonstr=$jsonstr."true";
-                    } else {
-                        $jsonstr=$jsonstr."false";
-                    }
-                    $jsonstr=$jsonstr.",\"id\":\"".$media['id']."\"";
-                    if (isset($media['source'])) {
-                        $jsonstr=$jsonstr.",\"source\":\"".$media['source']."\"";
-                    }
-                    $jsonstr=$jsonstr.",\"device_id\":\"".$media['device_id']."\",\"device_name\":\"".$media['device_name']."\",\"media\":\"".$media['media']."\",\"thumbnail\":\"".$media['thumbnail']."\",\"created_at\":\"".$media['created_at']."\"}";
+            if ($networkId === (string) $media['network_id'] && $cameraId === (string) $media['device_id']) {
+                $clip = array(
+                    'deleted' => !empty($media['deleted']),
+                    'id'      => (string) $media['id'],
+                );
+                if (isset($media['source'])) {
+                    $clip['source'] = (string) $media['source'];
                 }
+                $clip['device_id']   = (string) $media['device_id'];
+                $clip['device_name'] = (string) $media['device_name'];
+                $clip['media']       = (string) $media['media'];
+                $clip['thumbnail']   = (string) $media['thumbnail'];
+                $clip['created_at']  = (string) $media['created_at'];
+                $out[] = $clip;
             }
         }
-        $jsonstr=$jsonstr."]";
-        return $jsonstr;
+        return json_encode($out);
     }
     
     public static function timestampToBlinkDate($timestamp) {
@@ -1079,10 +1137,15 @@ class blink_camera extends eqLogic
                         }
                         try {
                             self::logDebugBlinkAPIRequest("CALL[getMediaForce] -->");
-                            self::queryGetMedia($urlMedia,$folderBase.$filename,$email);
-                            if (file_exists($folderBase.$filename)) {
-                                chmod($folderBase.$filename, 0775);
+                            $dlResult = self::queryGetMedia($urlMedia,$folderBase.$filename,$email);
+                            clearstatcache(true, $folderBase.$filename);
+                            if ($dlResult === 1 || !file_exists($folderBase.$filename) || filesize($folderBase.$filename) === 0) {
+                                // Téléchargement échoué : on ne laisse pas de fichier vide (il serait considéré comme présent).
+                                self::logdebug("blink_camera->getMediaForce() download failed: $urlMedia");
+                                self::deleteMedia($folderBase.$filename);
+                                return self::ERROR_IMG;
                             }
+                            chmod($folderBase.$filename, 0775);
                         } 
                         catch (TransferException $e) {
                             self::logdebug('An error occured during Blink Cloud call: '.$urlMedia. ' - ERROR:'.print_r($e->getMessage(), true));
@@ -1500,65 +1563,120 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         //file_put_contents($folderJson,$result);
         return json_decode($result,true);        
     }
-    // Number of items in the last raw "media/changed" page response (all cameras
-    // combined, before per-camera filtering). Used to detect the real end of
-    // pagination — distinct from "this camera has no event on this page", which
-    // would still leave more pages to scan.
+    // Nombre d'éléments de la dernière page de clips demandée (toutes caméras confondues, avant filtrage
+    // par caméra) et indicateur de présence d'une page suivante.
     public static $_lastCloudRawCount = -1;
+    public static $_lastCloudHasMore = false;
+    // Cache court (secondes) des pages de clips, par compte et par page.
+    const MEDIA_PAGE_CACHE_TTL = 60;
+    // Depuis fin novembre 2026, Blink n'alimente plus /api/v2/.../media/changed : l'application utilise
+    // POST /api/v4/accounts/{id}/media (pagination par curseur "pagination_key", 200 clips par page).
+    const V4_MEDIA_START_TIME = '1970-01-01T00:00:00+0000';
+    private static $_mediaPageCache = array();
 
     /**
-     * Raw decoded "media/changed" API response for one page (all cameras combined).
-     * Used by forceCleanup to walk pagination in chronological-desc order and
-     * collect the most recent N events for the current camera, regardless of
-     * how dense (or sparse) other cameras' activity is between them.
+     * Ne garde que le chemin (+ requête) d'une URL de média renvoyée par Blink. Le jeton d'accès n'est ainsi
+     * jamais envoyé à un autre hôte que l'API Blink. Retourne '' si l'URL est inutilisable.
+     */
+    private static function mediaUrlToPath($url): string {
+        $url = (string) $url;
+        if ($url === '') { return ''; }
+        $parts = parse_url($url);
+        if ($parts === false || empty($parts['path'])) { return ''; }
+        $path = $parts['path'] . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        if ($path[0] !== '/' || substr($path, 0, 2) === '//') { return ''; }
+        return $path;
+    }
+
+    /**
+     * Une page de clips cloud (toutes caméras du compte) via l'API v4, normalisée au format historique
+     * (id, created_at, deleted, source, device_id, device_name, network_id, media, thumbnail).
+     * @return array|null ['media' => array, 'more' => bool, 'next' => mixed] ou null en cas d'erreur d'appel
+     */
+    private static function fetchV4MediaPage(string $email, int $page) {
+        if ($page < 1) { return null; }
+        $cacheKey = $email . '|' . $page;
+        $now = time();
+        if (isset(self::$_mediaPageCache[$cacheKey]) && ($now - self::$_mediaPageCache[$cacheKey]['t']) < self::MEDIA_PAGE_CACHE_TTL) {
+            return self::$_mediaPageCache[$cacheKey]['data'];
+        }
+        $accId = self::getConfigBlinkAccount($email, 'accountId');
+        if (!$accId) { return null; }
+        $query = array('start_time' => self::V4_MEDIA_START_TIME);
+        if ($page > 1) {
+            $prev = self::fetchV4MediaPage($email, $page - 1);
+            if ($prev === null) { return null; }
+            if (empty($prev['more'])) {
+                return array('media' => array(), 'more' => false, 'next' => null);
+            }
+            $query['pagination_key'] = $prev['next'];
+        }
+        $res = self::apiCall($email, 'POST', '/api/v4/accounts/' . $accId . '/media?' . http_build_query($query), [], 'queryGet');
+        if ($res['status'] !== 200 || !is_array($res['body']) || !isset($res['body']['media']) || !is_array($res['body']['media'])) {
+            self::logdebug('fetchV4MediaPage page=' . $page . ' ERROR status=' . $res['status'] . ' error=' . ($res['error'] ?? '-'));
+            return null;
+        }
+        $items = array();
+        $min = null; $max = null;
+        foreach ($res['body']['media'] as $m) {
+            if (!is_array($m) || empty($m['id']) || empty($m['created_at'])) { continue; }
+            if (isset($m['type']) && $m['type'] !== 'video') { continue; }
+            $mediaPath = self::mediaUrlToPath($m['media'] ?? '');
+            if ($mediaPath === '') { continue; }
+            $created = (string) $m['created_at'];
+            if ($min === null || strcmp($created, $min) < 0) { $min = $created; }
+            if ($max === null || strcmp($created, $max) > 0) { $max = $created; }
+            $items[] = array(
+                'id'          => (string) $m['id'],
+                'created_at'  => $created,
+                'deleted'     => !empty($m['deleted']),
+                'source'      => (string) ($m['source'] ?? ($m['event_type'] ?? '')),
+                'device_id'   => (string) ($m['device_id'] ?? ''),
+                'device_name' => (string) ($m['device_name'] ?? ''),
+                'network_id'  => (string) ($m['network_id'] ?? ''),
+                'media'       => $mediaPath,
+                'thumbnail'   => self::mediaUrlToPath($m['thumbnail'] ?? ''),
+            );
+        }
+        $next = $res['body']['pagination_key'] ?? null;
+        $more = ($next !== null && $next !== '' && (!isset($query['pagination_key']) || $next !== $query['pagination_key']));
+        $data = array('media' => $items, 'more' => $more, 'next' => $next);
+        self::$_mediaPageCache[$cacheKey] = array('t' => $now, 'data' => $data);
+        self::logdebug('fetchV4MediaPage page=' . $page . ' clips=' . count($items) . ' oldest=' . ($min ?? '-') . ' newest=' . ($max ?? '-') . ' more=' . ($more ? 'yes' : 'no'));
+        return $data;
+    }
+
+    /**
+     * Page de clips (toutes caméras confondues) pour forceCleanup. null si non connecté ou erreur d'appel.
      */
     public function getCloudMediaPageRaw(int $page) {
         $email = $this->getConfiguration('email');
         if (!self::isConnected($email) || !$this->isConfigured()) { return null; }
-        $accountId = self::getConfigBlinkAccount($email, 'accountId');
-        $url = '/api/v2/accounts/'.$accountId.'/media/changed?since=2021-04-19T00:00:00+0000&page='.$page;
         try {
-            $jsonrep = self::queryGet($url, $email);
+            return self::fetchV4MediaPage($email, $page);
         } catch (Exception $e) {
             self::logdebug('getCloudMediaPageRaw error: ' . $e->getMessage());
             return null;
         }
-        if (!is_array($jsonrep)) { return null; }
-        return $jsonrep;
     }
 
     public function getVideoListCloud(int $page=1)
     {
-        $network_id = $this->getConfiguration("network_id");
-        $camera_id = $this->getConfiguration("camera_id");
-        $camera_name = $this->getConfiguration("camera_name");
         $email = $this->getConfiguration("email");
         $jsonstr="erreur_cloud";
         self::$_lastCloudRawCount = -1;
+        self::$_lastCloudHasMore = false;
         if (self::isConnected($email) && $this->isConfigured()) {
-            $_tokenBlink=self::getConfigBlinkAccount($email,'token');
-
-            $_accountBlink=self::getConfigBlinkAccount($email,'accountId');
-            $_regionBlink=self::getConfigBlinkAccount($email,'region');
-            $url='/api/v2/accounts/'.$_accountBlink.'/media/changed?since=2021-04-19T00:00:00+0000&page='.$page;
-
             try {
-                self::logDebugBlinkAPIRequest("CALL[getVideoListCloud] -->");
-//                self::checkAndGetLock('net-'.$network_id,2);
-                $jsonrep=self::queryGet($url,$email);
-
-                if (isset($jsonrep)) {
-                    self::$_lastCloudRawCount = isset($jsonrep['media']) && is_array($jsonrep['media'])
-                        ? count($jsonrep['media'])
-                        : 0;
-                    $jsonstr =self::reformatVideoDatas($jsonrep);
-//                    $folderJson=__DIR__.'/../../medias/'.$this->getId().'/getlistvideocloud_result.json';
-//                    file_put_contents($folderJson,json_encode($jsonstr));
-
-                }
-            } catch (TransferException $e) {
-                self::logdebug('An error occured during Blink Cloud call: '.$url. ' - ERROR:'.print_r($e->getMessage(), true));
+                $pageData = self::fetchV4MediaPage($email, $page);
+            } catch (Exception $e) {
+                self::logdebug('An error occured during Blink Cloud call (media list page ' . $page . ') - ERROR:' . $e->getMessage());
                 return $jsonstr;
+            }
+            if ($pageData !== null) {
+                self::$_lastCloudRawCount = count($pageData['media']);
+                self::$_lastCloudHasMore = $pageData['more'];
+                $jsonstr = $this->reformatVideoDatas($pageData);
             }
             return $jsonstr;
         }
@@ -1800,24 +1918,27 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
                     }
                 }
             } else {
-                // Cloud : parcours direct de /media/changed (ordre décroissant côté Blink)
+                // Cloud : parcours direct de la liste des clips v4 (ordre décroissant côté Blink)
                 // et arrêt dès qu'on a nbMax vidéos pour CETTE caméra. Les pages précédentes
                 // peuvent contenir 0 vidéo Porche (autres caméras très actives) sans nous
                 // arrêter — seule une page totalement vide signale la fin de pagination.
                 $pageMax=200; // garde-fou
                 $emptyApiPagesInARow=0;
+                $listingFailed=false;
                 $targetCount=$nbMax > 0 ? $nbMax : PHP_INT_MAX;
                 for ($page=1;$page<=$pageMax;$page++) {
                     $rawPage=$this->getCloudMediaPageRaw($page);
                     if ($rawPage === null) {
-                        self::logdebug('forceCleanup: API error on page '.$page.', stopping');
+                        self::logdebug('forceCleanup: API error on page '.$page.', stopping (no local file will be deleted)');
+                        $listingFailed=true;
                         break;
                     }
                     $rawCount=isset($rawPage['media']) && is_array($rawPage['media']) ? count($rawPage['media']) : 0;
                     if ($rawCount === 0) {
-                        // Vraie fin de pagination Blink (toutes caméras confondues).
+                        // Page vide : fin de pagination s'il n'y a plus de curseur, sinon on continue
+                        // (une page vide peut précéder des pages contenant des clips).
                         $emptyApiPagesInARow++;
-                        if ($emptyApiPagesInARow >= 2) {
+                        if (empty($rawPage['more']) || $emptyApiPagesInARow >= 10) {
                             self::logdebug('forceCleanup: end of Blink pagination at page '.$page);
                             break;
                         }
@@ -1849,6 +1970,13 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
                         // On a déjà les N plus récentes pour cette caméra, on s'arrête.
                         break;
                     }
+                    if (empty($rawPage['more'])) {
+                        break; // dernière page Blink
+                    }
+                }
+                if ($listingFailed) {
+                    // Liste incomplète : on ne supprime rien localement.
+                    $existingFilesOnJeedom=array();
                 }
             }
             //self::logdebug( 'blink_camera->forceCleanup() Videos listed on cloud : '. count($fileToDownload));
@@ -1926,36 +2054,44 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
     public function getLastEvent($include_deleted=false)
     {
         self::logdebug('blink_camera->getLastEvent() '.$this->getName().' START');
-        // on boucle sur les pages au cas ou les premières pages ne contiendraient que des event supprimés
+        // L'ordre des clips renvoyés par Blink n'est pas garanti chronologique d'une page à l'autre :
+        // on parcourt les pages (jusqu'à la dernière ou en erreur) et on garde le clip le plus récent.
         $storage=$this->getConfiguration('storage');
-        $pageMax=50;
+        $pageMax=10;
         if ($storage=='local') {
             $pageMax=1;
         }
+        $pagesScanned=0;
+        $lastPage=0;
         for ($page=1;$page<=$pageMax;$page++) {
             $jsonvideo=$this->getVideoList($page);
-            if (isset($jsonvideo)) {
+            $pagesScanned++;
+            if (isset($jsonvideo) && is_array($jsonvideo)) {
                 foreach ($jsonvideo as $event) {
                     if ($storage=='local' || $include_deleted || $event['deleted']===false) {
-                        //self::logdebug('blink_camera->getLastEvent() '.$this->getName().' '.$event['created_at']);
                         if (!isset($last_event) || $last_event['created_at']<$event['created_at']) {
                             $last_event=$event;
+                            $lastPage=$page;
                         }
                     }
                 }
             }
-            if (isset($last_event)) {
-                self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['created_at']);
-                self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['media']);
-                self::getMedia($last_event['media'], $this->getId(), 'last','mp4');
-                return $last_event;
-            } else {
-                return null;
+            if ($storage=='local') {
+                break;
+            }
+            // Fin de pagination (plus de curseur) ou erreur d'appel
+            if (!self::$_lastCloudHasMore) {
+                break;
             }
         }
-        $jsonstr='[{"id":"error",deleted":false,"device_id":"xxxxx","device_name":"xxxx","media":"xxxxxxx","thumbnail":"/plugins/blink_camera/medias/x0.png","created_at":"2019-01-01T00:00:01+0000"}]';
-        self::logdebug('blink_camera->getLastEvent() '.$this->getName().' END '.json_decode($jsonstr, true));
-        return json_decode($jsonstr, true);
+        if (isset($last_event)) {
+            self::logdebug('blink_camera->getLastEvent() '.$this->getName().' pages='.$pagesScanned.' newest on page='.$lastPage);
+            self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['created_at']);
+            self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['media']);
+            self::getMedia($last_event['media'], $this->getId(), 'last','mp4');
+            return $last_event;
+        }
+        return null;
     }
 
   private static function generateRandomString($length = 10) {
@@ -2407,32 +2543,93 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return false;
     }
 
-    public static function deleteMedia($filepath,$folder=false) {
-        $filepath=trim(realpath($filepath));
-        if (!empty($filepath)) {
-            // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
-            if (strpos($filepath, '/plugins/blink_camera/') !== false && strpos($filepath, '/medias/') !== false) {
-            $commande='rm ';
-                if ($folder) {
-                    $commande.='-rf ';
-                }
-                $commande.="'".$filepath."'";
-                //self::logdebug('delete: '.$commande);
-                shell_exec($commande);
-            } else {
-                self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.$filepath);
+    /**
+     * Retourne le chemin canonique d'un fichier/dossier s'il se trouve bien DANS le dossier medias du plugin
+     * (et pas le dossier medias lui-même), sinon false.
+     */
+    public static function resolveMediaPath($filepath) {
+        if (!is_string($filepath) || $filepath === '' || strpos($filepath, "\0") !== false) {
+            return false;
+        }
+        $real = realpath($filepath);
+        $base = realpath(__DIR__ . '/../../medias');
+        if ($real === false || $base === false) {
+            return false;
+        }
+        if (strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+            return false;
+        }
+        return $real;
+    }
+
+    /**
+     * Liste les fichiers d'un dossier media (sans shell) filtrés par une expression simple.
+     * Le filtre n'accepte que [A-Za-z0-9_.*-] (le délimiteur et les métacaractères dangereux sont refusés).
+     * @return array|false liste de chemins complets, ou false si le dossier ou le filtre est invalide
+     */
+    public static function listFilesForDownload($dirParam, $filter) {
+        $dir = self::resolveMediaPath($dirParam);
+        if ($dir === false || !is_dir($dir)) {
+            return false;
+        }
+        $filter = (string) $filter;
+        if ($filter !== '' && (strlen($filter) > 200 || !preg_match('/^[A-Za-z0-9_.*-]+$/', $filter))) {
+            return false;
+        }
+        $files = array();
+        foreach (scandir($dir) as $entry) {
+            $full = $dir . DIRECTORY_SEPARATOR . $entry;
+            if ($entry === '.' || $entry === '..' || is_link($full) || !is_file($full)) {
+                continue;
+            }
+            if ($filter === '' || preg_match('~' . $filter . '~i', $entry) === 1) {
+                $files[] = $full;
             }
         }
+        return $files;
+    }
+
+    private static function removeRecursive($path) {
+        if (is_link($path) || is_file($path)) {
+            return @unlink($path);
+        }
+        foreach (scandir($path) as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                self::removeRecursive($path . DIRECTORY_SEPARATOR . $entry);
+            }
+        }
+        return @rmdir($path);
+    }
+
+    public static function deleteMedia($filepath,$folder=false) {
+        // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
+        $real = self::resolveMediaPath($filepath);
+        if ($real === false) {
+            self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.(is_string($filepath) ? $filepath : ''));
+            return false;
+        }
+        if (is_dir($real) && !is_link($real)) {
+            return $folder ? self::removeRecursive($real) : false;
+        }
+        return @unlink($real);
     }
     
     public static function deleteMediaCloud($filepath,$idEquipment) {
-        $filepath=realpath($filepath);
+        $filepath=self::resolveMediaPath($filepath);
         $cam=self::byId($idEquipment);
+        if ($filepath === false || !is_object($cam)) {
+            return false;
+        }
         $email=$cam->getConfiguration('email');
         //self::logdebug('deleteMediaCloud(filepath='.$filepath.') START');
         // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !                
         if (strpos($filepath, '/plugins/blink_camera/') !== false && strpos($filepath, '/medias/') !== false) {
             $mediaId=explode('-',basename($filepath))[0];
+            if (strlen($mediaId) >= 16) {
+                // Identifiant issu de l'API v4 : l'ancien endpoint de suppression (v1) ne le connaît pas.
+                self::logdebug('deleteMediaCloud: cloud deletion not supported for v4 media id, local file only');
+                return false;
+            }
             if (isset($mediaId) && $mediaId!="" && self::isConnected($email)) {
                 $_accountBlink=self::getConfigBlinkAccount($email,'accountId');
                 $datas='{"media_list":['.$mediaId.']}';
