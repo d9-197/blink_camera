@@ -2427,27 +2427,56 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return false;
     }
 
-    public static function deleteMedia($filepath,$folder=false) {
-        $filepath=trim(realpath($filepath));
-        if (!empty($filepath)) {
-            // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
-            if (strpos($filepath, '/plugins/blink_camera/') !== false && strpos($filepath, '/medias/') !== false) {
-            $commande='rm ';
-                if ($folder) {
-                    $commande.='-rf ';
-                }
-                $commande.="'".$filepath."'";
-                //self::logdebug('delete: '.$commande);
-                shell_exec($commande);
-            } else {
-                self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.$filepath);
+    /**
+     * Retourne le chemin canonique d'un fichier/dossier s'il se trouve bien DANS le dossier medias du plugin
+     * (et pas le dossier medias lui-même), sinon false.
+     */
+    public static function resolveMediaPath($filepath) {
+        if (!is_string($filepath) || $filepath === '' || strpos($filepath, "\0") !== false) {
+            return false;
+        }
+        $real = realpath($filepath);
+        $base = realpath(__DIR__ . '/../../medias');
+        if ($real === false || $base === false) {
+            return false;
+        }
+        if (strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+            return false;
+        }
+        return $real;
+    }
+
+    private static function removeRecursive($path) {
+        if (is_link($path) || is_file($path)) {
+            return @unlink($path);
+        }
+        foreach (scandir($path) as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                self::removeRecursive($path . DIRECTORY_SEPARATOR . $entry);
             }
         }
+        return @rmdir($path);
+    }
+
+    public static function deleteMedia($filepath,$folder=false) {
+        // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
+        $real = self::resolveMediaPath($filepath);
+        if ($real === false) {
+            self::logdebug('Plugin blink camera try to delete file not in "medias" folder : '.(is_string($filepath) ? $filepath : ''));
+            return false;
+        }
+        if (is_dir($real) && !is_link($real)) {
+            return $folder ? self::removeRecursive($real) : false;
+        }
+        return @unlink($real);
     }
     
     public static function deleteMediaCloud($filepath,$idEquipment) {
-        $filepath=realpath($filepath);
+        $filepath=self::resolveMediaPath($filepath);
         $cam=self::byId($idEquipment);
+        if ($filepath === false || !is_object($cam)) {
+            return false;
+        }
         $email=$cam->getConfiguration('email');
         //self::logdebug('deleteMediaCloud(filepath='.$filepath.') START');
         // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !                

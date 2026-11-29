@@ -16,11 +16,15 @@ try {
         $file = init('file');
         $dir = init('dir');
         $idEquipment = init('ideq');
-        $filepath = realpath($dir.'/'.$file);
-        blink_camera::deleteMedia($filepath);
+        $filepath = blink_camera::resolveMediaPath($dir.'/'.$file);
+        if ($filepath === false) {
+            throw new Exception(__('Fichier introuvable', __FILE__));
+        }
+        // Suppression cloud d'abord : elle a besoin du fichier local pour retrouver l'identifiant du média.
         if (!blink_camera::endsWith($file, "*") && !str_starts_with($file, blink_camera::PREFIX_THUMBNAIL)) {
             blink_camera::deleteMediaCloud($filepath,$idEquipment);
         }
+        blink_camera::deleteMedia($filepath);
         ajax::success();
     }
 
