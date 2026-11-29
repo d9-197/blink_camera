@@ -25,18 +25,46 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $expected = blink_camera::getWebhookToken();
-$provided = isset($_GET['token']) ? (string)$_GET['token'] : '';
-if ($provided === '' && isset($_SERVER['HTTP_X_BLINK_TOKEN'])) {
+$provided = '';
+if (isset($_SERVER['HTTP_X_BLINK_TOKEN'])) {
     $provided = (string)$_SERVER['HTTP_X_BLINK_TOKEN'];
 }
+if ($provided === '' && isset($_GET['token']) && is_string($_GET['token'])) {
+    // Le jeton dans l'URL reste accepté (compatibilité) mais il apparaît dans les journaux des serveurs web
+    // et des proxies : préférer l'en-tête X-Blink-Token.
+    $provided = $_GET['token'];
+}
 if ($provided === '' || !hash_equals($expected, $provided)) {
+    // Limitation des essais invalides (par adresse source) : au-delà de 10 échecs en 5 minutes, on répond 429
+    // sans écrire dans le journal. Un appel avec le bon jeton n'est jamais bloqué.
+    $failKey  = 'blink_camera::webhook_fail::' . md5(isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '');
+    $failures = (int) cache::byKey($failKey)->getValue(0);
+    cache::set($failKey, $failures + 1, 300);
+    if ($failures >= 10) {
+        http_response_code(429);
+        header('Retry-After: 300');
+        echo json_encode(['ok' => false, 'error' => 'too_many_requests']);
+        exit;
+    }
     blink_camera::logwarn('notification.php: invalid or missing token');
     http_response_code(401);
     echo json_encode(['ok' => false, 'error' => 'unauthorized']);
     exit;
 }
 
-$raw     = file_get_contents('php://input');
+// Taille maximale du corps : 16 Kio.
+$maxBody = 16384;
+if (isset($_SERVER['CONTENT_LENGTH']) && (int)$_SERVER['CONTENT_LENGTH'] > $maxBody) {
+    http_response_code(413);
+    echo json_encode(['ok' => false, 'error' => 'payload_too_large']);
+    exit;
+}
+$raw = file_get_contents('php://input', false, null, 0, $maxBody + 1);
+if ($raw === false || strlen($raw) > $maxBody) {
+    http_response_code(413);
+    echo json_encode(['ok' => false, 'error' => 'payload_too_large']);
+    exit;
+}
 $payload = json_decode($raw, true);
 if (!is_array($payload)) {
     http_response_code(400);

@@ -515,6 +515,8 @@ function removeConfigAccount(email) {
   openAccount();
 }
 function savePwd(accountNumber) {
+  // Champ vide = on conserve le mot de passe enregistré (il n'est jamais renvoyé au navigateur)
+  if (document.getElementById("pwd_" + accountNumber).value === '') { return; }
   updateConfigAccount(document.getElementById("email_" + accountNumber).value, 'pwd', document.getElementById("pwd_" + accountNumber).value);
 };
 function addAccount(email) {
@@ -522,7 +524,7 @@ function addAccount(email) {
   openAccount();
 };
 function checkConnexionBlink(accountNumber) {
-  updateConfigAccount(document.getElementById("email_" + accountNumber).value, 'pwd', document.getElementById("pwd_" + accountNumber).value);
+  savePwd(accountNumber);
   domUtils.ajax({
     type: "POST",
     url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
