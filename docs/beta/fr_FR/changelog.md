@@ -1,4 +1,14 @@
 > 2026-11-29
+  + V4.0.3
+  + **Correctif majeur : nouveaux clips non détectés depuis le 19/11 (stockage cloud)** : Blink n'alimente plus l'ancien endpoint `media/changed` (v2) ; l'application officielle utilise désormais `POST /api/v4/accounts/{id}/media`. Le plugin lit maintenant cette liste (pagination par curseur `pagination_key`, 200 clips par page) et la convertit au format interne. Les clips des caméras (y compris `liveview`) sont de nouveau détectés et téléchargés.
+  + **ATTENTION** : les identifiants des clips changent avec l'API v4. Après mise à jour, les derniers clips (jusqu'à `nb_max_video` par caméra) sont retéléchargés sous leur nouvel identifiant et les anciens fichiers locaux, qui ne correspondent plus à la liste du cloud, sont supprimés au nettoyage horaire.
+  + La suppression d'un clip **sur le cloud Blink** n'est pas possible pour les clips v4 (l'ancien endpoint de suppression ne les connaît pas) : seul le fichier local est supprimé.
+  + **Sécurité** : seul le chemin des URL de médias renvoyées par Blink est conservé, le jeton n'est jamais envoyé à un autre hôte que l'API Blink.
+  + **Robustesse** : un téléchargement de média qui échoue ne laisse plus de fichier vide (qui était ensuite considéré comme présent) ; en cas d'erreur lors de la lecture de la liste des clips, aucun fichier local n'est supprimé.
+  + `reformatVideoDatas()` construit le JSON avec `json_encode` (les noms de caméra contenant des guillemets ne cassent plus la liste).
+  + Retrait des lignes de diagnostic temporaires `[TMP-DIAG]` et `[TMP-DIAG-V4]`.
+
+> 2026-11-29
   + V4.0.2
   + **Détection du dernier clip (test)** : `getLastEvent()` ne lisait que la page 1 de l'API Blink `media/changed` alors que l'ordre des clips n'est pas chronologique d'une page à l'autre. Toutes les pages sont maintenant parcourues (jusqu'à une page vide, 10 maximum) et le clip le plus récent est retenu. Cache de 60 s des pages brutes pour limiter les appels à Blink. Lignes de diagnostic `[TMP-DIAG]` temporaires dans le log.
   + **Session OAuth conservée en cas d'échec temporaire du rafraîchissement** : les erreurs transitoires (réseau/DNS/timeout, 5xx, 429, 408) lors du renouvellement du jeton ou de la récupération du `tier_info` se distinguent désormais des refus réels (4xx). Une erreur transitoire conserve la session enregistrée et le rafraîchissement est retenté au cron suivant, ce qui évite de redemander un code PIN SMS (2FA) inutilement. Après 24 échecs transitoires consécutifs (environ 1 jour de panne), le plugin retombe sur une authentification OAuth complète.
