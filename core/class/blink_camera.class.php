@@ -136,10 +136,15 @@ class blink_camera extends eqLogic
         } else {
             $eqLogics = array(self::byId($_eqLogic_id));
         }
+        $diagDone = array();
         foreach ($eqLogics as $cam) {
             $email=$cam->getConfiguration("email");
             if (self::isConnected($email)) {
                 if ($cam->getIsEnable() == 1) {
+                    if (!isset($diagDone[$email])) {
+                        $diagDone[$email] = true;
+                        self::diagV4Media($email);
+                    }
                     $cam->refreshCameraInfos();
                     $cam->getLastEventDate();
                 }
@@ -1561,6 +1566,85 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         if (!is_array($jsonrep)) { return null; }
         self::logDiagMediaPage($page, $jsonrep);
         return $jsonrep;
+    }
+
+    /**
+     * DIAGNOSTIC TEMPORAIRE (à retirer) : interroge l'endpoint v4 de liste des clips utilisé par l'application
+     * Blink (POST /api/v4/accounts/{id}/media) et journalise la STRUCTURE de la réponse, sans modifier
+     * aucun comportement. Au plus une fois toutes les 10 minutes. Aucun jeton ni identifiant de compte journalisé.
+     */
+    private static function diagV4Media(string $email) {
+        $last = (int) config::byKey('diag_v4_ts', 'blink_camera', 0);
+        if ($last > time() - 600) { return; }
+        config::save('diag_v4_ts', time(), 'blink_camera');
+        $accId = self::getConfigBlinkAccount($email, 'accountId');
+        if (!$accId) { return; }
+        $start = gmdate('Y-m-d\TH:i:s', time() - 15 * 86400) . '+0000';
+        $key = null;
+        try {
+            for ($i = 1; $i <= 3; $i++) {
+                $query = array('start_time' => $start);
+                if ($key !== null) { $query['pagination_key'] = $key; }
+                $res = self::apiCall($email, 'POST', '/api/v4/accounts/' . $accId . '/media?' . http_build_query($query), [], 'diagV4');
+                self::logdebug('[TMP-DIAG-V4] request=' . $i . ' status=' . $res['status'] . ' error=' . ($res['error'] ?? '-'));
+                if ($res['status'] !== 200 || !is_array($res['body'])) {
+                    self::logdebug('[TMP-DIAG-V4] body=' . self::maskDiagString(substr((string) $res['raw'], 0, 300)));
+                    return;
+                }
+                self::logdebug('[TMP-DIAG-V4] ' . self::summarizeV4MediaPage($res['body']));
+                $next = $res['body']['pagination_key'] ?? null;
+                if ($next === null || $next === $key) { return; }
+                $key = $next;
+            }
+        } catch (Throwable $e) {
+            self::logdebug('[TMP-DIAG-V4] exception: ' . $e->getMessage());
+        }
+    }
+
+    private static function maskDiagString($v) {
+        $v = (string) $v;
+        $v = preg_replace('#https?://[^/\s"]+#', '', $v);
+        return preg_replace('#/accounts/\d+#', '/accounts/{acct}', $v);
+    }
+
+    /** Résumé de structure d'une page v4 : clés, types, dates, répartition par nom de caméra, 2 exemples masqués. */
+    private static function summarizeV4MediaPage(array $body): string {
+        $top = array();
+        foreach ($body as $k => $v) {
+            $top[] = $k . ':' . (is_array($v) ? 'array(' . count($v) . ')' : gettype($v) . ($k === 'media' ? '' : '=' . var_export($v, true)));
+        }
+        $media = (isset($body['media']) && is_array($body['media'])) ? $body['media'] : array();
+        $min = null; $max = null; $devs = array(); $keys = array();
+        foreach ($media as $m) {
+            if (!is_array($m)) { continue; }
+            foreach ($m as $k => $v) { $keys[$k] = gettype($v); }
+            $c = (string) ($m['created_at'] ?? '');
+            if ($c !== '') {
+                if ($min === null || strcmp($c, $min) < 0) { $min = $c; }
+                if ($max === null || strcmp($c, $max) > 0) { $max = $c; }
+            }
+            $d = (string) ($m['device_name'] ?? $m['camera_name'] ?? '?');
+            if (!isset($devs[$d])) { $devs[$d] = array('n' => 0, 'max' => ''); }
+            $devs[$d]['n']++;
+            if ($c > $devs[$d]['max']) { $devs[$d]['max'] = $c; }
+        }
+        $devLines = array();
+        foreach ($devs as $d => $v) { $devLines[] = $d . ' n=' . $v['n'] . ' newest=' . $v['max']; }
+        $samples = array();
+        foreach (array_slice($media, 0, 2) as $m) {
+            if (!is_array($m)) { continue; }
+            $clean = array();
+            foreach ($m as $k => $v) {
+                if (is_array($v)) { $clean[$k] = 'array(' . count($v) . ')'; }
+                elseif (is_string($v) && in_array($k, array('media', 'thumbnail'), true)) { $clean[$k] = self::maskDiagString($v); }
+                else { $clean[$k] = $v; }
+            }
+            $samples[] = json_encode($clean, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        $ktxt = array();
+        foreach ($keys as $k => $t) { $ktxt[] = $k . ':' . $t; }
+        return 'top=[' . implode(' ', $top) . '] count=' . count($media) . ' min=' . ($min ?? '-') . ' max=' . ($max ?? '-')
+            . ' itemKeys=[' . implode(' ', $ktxt) . '] devices=[' . implode(' | ', $devLines) . '] samples=' . implode(' ## ', $samples);
     }
 
     /**
