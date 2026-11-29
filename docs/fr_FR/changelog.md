@@ -1,4 +1,17 @@
 > 2026-11-29
+  + V4.0.6
+  + **Correctif** : erreur `count(): Argument #1 ($value) must be of type Countable|array, null given` à l'ouverture de la fenêtre « Comptes Blink » (introduite en V4.0.5) : le nombre de comptes était affiché avant le chargement de la configuration. Les données sont maintenant chargées avant l'en-tête, et la liste des comptes est protégée contre une valeur absente.
+
+> 2026-11-29
+  + V4.0.5
+  + **Fenêtre « Comptes Blink » : ergonomie** :
+  + **Ajout d'un compte** : formulaire unique (e-mail + mot de passe), validation de l'adresse et détection des doublons avant l'envoi, touche Entrée prise en compte, bouton « Ajouter et tester la connexion » (la connexion est testée dès l'ajout et le champ du code PIN s'affiche si Blink le demande). Sans mot de passe saisi, le focus est placé sur le champ du mot de passe du nouveau compte.
+  + **Suppression protégée par une confirmation** : la suppression d'un compte et « Supprimer tous les comptes » (qui n'en avaient pas) demandent désormais une confirmation, avec le nombre d'équipements qui utilisent le compte concerné. « Supprimer tous les comptes » passe en rouge dans une « Zone de danger » séparée.
+  + La liste affiche le nombre de comptes et un message quand elle est vide. La fenêtre est rechargée proprement après chaque ajout ou suppression.
+  + Correctif : la suppression d'un compte retire maintenant réellement son entrée de la configuration (elle laissait une entrée vide).
+  + Traductions anglaises des nouveaux textes de la fenêtre des comptes et des messages d'erreur AJAX (`core/i18n`).
+
+> 2026-11-29
   + V4.0.4
   + **Correctifs de sécurité (lot 2)** :
   + **Mot de passe Blink** : la fenêtre « Comptes Blink » est réservée aux administrateurs et n'injecte plus le mot de passe déchiffré dans la page. Un champ laissé vide conserve le mot de passe enregistré (l'enregistrement d'un mot de passe vide est refusé côté serveur).
