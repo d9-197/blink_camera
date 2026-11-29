@@ -2426,6 +2426,33 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return $real;
     }
 
+    /**
+     * Liste les fichiers d'un dossier media (sans shell) filtrés par une expression simple.
+     * Le filtre n'accepte que [A-Za-z0-9_.*-] (le délimiteur et les métacaractères dangereux sont refusés).
+     * @return array|false liste de chemins complets, ou false si le dossier ou le filtre est invalide
+     */
+    public static function listFilesForDownload($dirParam, $filter) {
+        $dir = self::resolveMediaPath($dirParam);
+        if ($dir === false || !is_dir($dir)) {
+            return false;
+        }
+        $filter = (string) $filter;
+        if ($filter !== '' && (strlen($filter) > 200 || !preg_match('/^[A-Za-z0-9_.*-]+$/', $filter))) {
+            return false;
+        }
+        $files = array();
+        foreach (scandir($dir) as $entry) {
+            $full = $dir . DIRECTORY_SEPARATOR . $entry;
+            if ($entry === '.' || $entry === '..' || is_link($full) || !is_file($full)) {
+                continue;
+            }
+            if ($filter === '' || preg_match('~' . $filter . '~i', $entry) === 1) {
+                $files[] = $full;
+            }
+        }
+        return $files;
+    }
+
     private static function removeRecursive($path) {
         if (is_link($path) || is_file($path)) {
             return @unlink($path);
