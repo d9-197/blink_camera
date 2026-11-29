@@ -1,3 +1,35 @@
+> 2026-11-29
+  + V4.0.4
+  + **Security fixes (batch 2)**:
+  + **Blink password**: the "Blink accounts" window is restricted to administrators and no longer injects the decrypted password into the page. An empty field keeps the stored password (saving an empty password is refused server-side).
+  + **Logs**: secrets (tokens, passwords, PIN code, `Authorization`/`Bearer` headers, `code_verifier`) are masked before being written to the log, as well as serial numbers, MAC/IP addresses and the local part of e-mail addresses. AJAX actions no longer log account configuration values.
+  + **AJAX actions**: the equipment (`ideq`) must exist and belong to the plugin, the e-mail address and PIN code are validated, `update_cfg_account` only accepts the `pwd`, `new` and `verif` keys. `getNetwork` / `getCamera` responses are built with `json_encode` (names containing quotes no longer break the response).
+  + **Detection webhook**: invalid token attempts are rate limited (10 per 5 minutes per address, a call with the right token is never blocked), body size limited to 16 KiB, `source`, `timestamp`, `network_id` and `camera_id` fields validated. The token is still accepted in the URL but the `X-Blink-Token` header should be preferred (the URL shows up in web server logs).
+  + The OAuth device identifier is generated with `random_bytes` (UUID v4) instead of `mt_rand`.
+  + Values injected into the JavaScript of the Accounts and History windows are encoded with `json_encode`.
+
+> 2026-11-29
+  + V4.0.3
+  + **Major fix: new clips not detected since 11/19 (cloud storage)**: Blink no longer feeds the old `media/changed` (v2) endpoint; the official app now uses `POST /api/v4/accounts/{id}/media`. The plugin now reads that list (cursor pagination with `pagination_key`, 200 clips per page) and converts it to its internal format. Camera clips (including `liveview`) are detected and downloaded again.
+  + **WARNING**: clip identifiers change with the v4 API. After the update, the latest clips (up to `nb_max_video` per camera) are downloaded again under their new identifier, and old local files that no longer match the cloud list are deleted by the hourly cleanup.
+  + Deleting a clip **on the Blink cloud** is not possible for v4 clips (the old delete endpoint does not know them): only the local file is deleted.
+  + **Security**: only the path of the media URLs returned by Blink is kept, the token is never sent to a host other than the Blink API.
+  + **Robustness**: a failed media download no longer leaves an empty file (which was then considered present); if reading the clip list fails, no local file is deleted.
+  + `reformatVideoDatas()` builds its JSON with `json_encode` (camera names containing quotes no longer break the list).
+  + Removed the temporary `[TMP-DIAG]` and `[TMP-DIAG-V4]` diagnostic lines.
+
+> 2026-11-29
+  + V4.0.2
+  + **Last clip detection (test)**: `getLastEvent()` only read page 1 of the Blink `media/changed` API although the clip order is not chronological from one page to another. All pages are now scanned (until an empty page, 10 max) and the most recent clip is kept. 60 s cache of raw pages to limit Blink calls. Temporary `[TMP-DIAG]` diagnostic lines in the log.
+  + **OAuth session kept on transient refresh failures**: transient errors (network/DNS/timeout, 5xx, 429, 408) during token refresh or `tier_info` retrieval are now distinguished from real refusals (4xx). A transient error keeps the stored session and the refresh is retried at the next cron, which avoids needlessly asking for an SMS PIN code (2FA) again. After 24 consecutive transient failures (about 1 day of outage), the plugin falls back to a full OAuth authentication.
+  + **Security fixes**:
+  + **TLS verification re-enabled** on authentication calls (`api.oauth.blink.com`) and `tier_info` (the `verify => false` option has been removed). **Exception**: calls to the `rest.<region>.immedia-semi.com` REST API remain without certificate verification, because Blink serves a certificate that does not match the name for these hosts (cURL error 60 seen in the `prde` region). **WARNING**: a server without an up-to-date CA certificate bundle will no longer be able to authenticate with Blink.
+  + **Archive download** (`downloadFiles.php`, `downloadFilesZip.php`): no more shell calls (`system`/`tar`), archives are built in PHP. The folder must be inside `medias/`, the filter is restricted to `A-Z a-z 0-9 _ . * -` characters, the archive name is sanitized. Administrators only.
+  + **Media deletion**: no more `rm` through the shell, deletion is done in PHP and limited to the plugin `medias/` folder.
+  + **`getResource.php`**: path canonicalized and confined to the plugin folder (prevents reading files outside the plugin through `../`), the requested path is no longer displayed in the 404 page.
+  + Fix: deleting a media in the Blink cloud is now done before deleting the local file (otherwise it never ran).
+  + Fix: the "Download all" link in the history used an undefined variable.
+
 > 2026-07-03
   + V4.0.1
   + **Drastic reduction of log volume and Blink API calls**: the refresh cycle (`cronRefresh`) used to call `getHomescreenData()` once per camera (~10 API calls + 10 full payload dumps in the log every 5 minutes for a 10-camera account). Homescreen data is now fetched **once per account** and shared across `refreshCameraInfos()`, `getCameraThumbnail()`, `getBlinkDeviceType()` and `getLastEventDate()` for all cameras in the cycle.
