@@ -37,7 +37,15 @@
         "Connexion à votre compte Blink OK mais un code de vérification est nécessaire": "Connection to your Blink account is OK but a pin code is needed",
         "Connexion à votre compte Blink OK - Email de vérification nécessaire": "Connection to your Blink account is OK - An verification email is needed",
         "limite connexion": "Connection limit",
-        "Erreur de connexion à votre compte Blink": "Error during Blink account connection"
+        "Erreur de connexion à votre compte Blink": "Error during Blink account connection",
+        "Fermer": "Close",
+        "Supprimer TOUS les comptes Blink": "Delete ALL Blink accounts",
+        "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.": "Equipments will not be able to connect to Blink until an account is created again.",
+        "Cette action est irréversible.": "This action cannot be undone.",
+        "Supprimer le compte Blink": "Delete the Blink account",
+        "équipement(s) utilisent ce compte et ne pourront plus se connecter à Blink.": "equipment(s) use this account and will no longer be able to connect to Blink.",
+        "Adresse e-mail invalide": "Invalid e-mail address",
+        "Ce compte existe déjà": "This account already exists"
     },
     "plugins\/blink_camera\/desktop\/modal\/blink_camera.account.php": {
         "401 - Accès non autorisé": "401 - Unauthorized access",
@@ -56,7 +64,17 @@
         "Vous allez recevoir un SMS de Blink avec un code pin, vous devez le renseigner ici et cliquer sur le bouton \"Envoyer\".": "You will received a SMS from Blink with a pin code, you must fill it here and clic  \"Send\".",
         "Code PIN de vérification": "Verification PIN",
         "Envoyer": "Send",
-        "Fermer": "Back"
+        "Fermer": "Back",
+        "Ajouter un compte Blink": "Add a Blink account",
+        "adresse e-mail du compte Blink": "Blink account e-mail address",
+        "Mot de passe": "Password",
+        "mot de passe du compte Blink": "Blink account password",
+        "Ajouter et tester la connexion": "Add and test the connection",
+        "Le compte est ajouté puis la connexion est testée. Si Blink demande un code de vérification (SMS), le champ de saisie s'affiche juste après.": "The account is added, then the connection is tested. If Blink asks for a verification code (SMS), the input field is displayed right after.",
+        "Mot de passe enregistré (laisser vide pour le conserver)": "Password saved (leave empty to keep it)",
+        "Aucun compte Blink configuré. Ajoutez-en un ci-dessus.": "No Blink account configured. Add one above.",
+        "Zone de danger": "Danger zone",
+        "Les équipements ne pourront plus se connecter à Blink tant qu’un compte n’est pas recréé.": "Equipments will not be able to connect to Blink until an account is created again."
     },
     "plugins\/blink_camera\/desktop\/modal\/blink_camera.history.php": {
         "401 - Accès non autorisé": "401 - Unauthorized access",
@@ -194,5 +212,15 @@
         "Toutes les heures":"Every hours",
         "Une fois par jour":"Every days",
         "WARNING_INTERVAL":"WARNING : If you configure a value that is too short, you can cause errors with Blink servers, or even cause Blink to lock your account!"
+    },
+    "plugins\/blink_camera\/core\/ajax\/blink_camera.ajax.php": {
+        "401 - Accès non autorisé": "401 - Unauthorized access",
+        "Adresse e-mail invalide": "Invalid e-mail address",
+        "Aucune méthode correspondante à : ": "No matching method for: ",
+        "Code PIN invalide": "Invalid PIN code",
+        "Fichier introuvable": "File not found",
+        "Paramètre non autorisé": "Parameter not allowed",
+        "Unable to load Blink Camera configuration.": "Unable to load Blink Camera configuration.",
+        "Équipement introuvable": "Equipment not found"
     }
 }
