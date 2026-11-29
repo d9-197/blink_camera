@@ -1573,9 +1573,9 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
      * Blink (POST /api/v4/accounts/{id}/media) et journalise la STRUCTURE de la réponse, sans modifier
      * aucun comportement. Au plus une fois toutes les 10 minutes. Aucun jeton ni identifiant de compte journalisé.
      */
-    private static function diagV4Media(string $email) {
+    public static function diagV4Media(string $email, bool $force = false) {
         $last = (int) config::byKey('diag_v4_ts', 'blink_camera', 0);
-        if ($last > time() - 600) { return; }
+        if (!$force && $last > time() - 600) { return; }
         config::save('diag_v4_ts', time(), 'blink_camera');
         $accId = self::getConfigBlinkAccount($email, 'accountId');
         if (!$accId) { return; }
@@ -3410,6 +3410,7 @@ class blink_cameraCmd extends cmd
             case 'refresh':
                 if ($eqlogic->isConfigured() && blink_camera::isConnected($email)) {
                     //rafraichissement de la datetime du dernier event
+                    blink_camera::diagV4Media($email, true); // DIAGNOSTIC TEMPORAIRE : sans attendre le délai de 10 min
                     $eqlogic->getLastEventDate();
                     $eqlogic->refreshCameraInfos("execute refresh");
                 }
