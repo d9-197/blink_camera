@@ -5,6 +5,7 @@
   + **Suppression protégée par une confirmation** : la suppression d'un compte et « Supprimer tous les comptes » (qui n'en avaient pas) demandent désormais une confirmation, avec le nombre d'équipements qui utilisent le compte concerné. « Supprimer tous les comptes » passe en rouge dans une « Zone de danger » séparée.
   + La liste affiche le nombre de comptes et un message quand elle est vide. La fenêtre est rechargée proprement après chaque ajout ou suppression.
   + Correctif : la suppression d'un compte retire maintenant réellement son entrée de la configuration (elle laissait une entrée vide).
+  + Traductions anglaises des nouveaux textes de la fenêtre des comptes et des messages d'erreur AJAX (`core/i18n`).
 
 > 2026-11-29
   + V4.0.4
