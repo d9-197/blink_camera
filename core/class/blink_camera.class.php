@@ -1537,6 +1537,9 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
     // pagination — distinct from "this camera has no event on this page", which
     // would still leave more pages to scan.
     public static $_lastCloudRawCount = -1;
+    // Cache court (secondes) des pages brutes "media/changed", par compte et par page.
+    const MEDIA_PAGE_CACHE_TTL = 60;
+    private static $_mediaPageCache = array();
 
     /**
      * Raw decoded "media/changed" API response for one page (all cameras combined).
@@ -1609,7 +1612,19 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
             try {
                 self::logDebugBlinkAPIRequest("CALL[getVideoListCloud] -->");
 //                self::checkAndGetLock('net-'.$network_id,2);
-                $jsonrep=self::queryGet($url,$email);
+                // Cache court de la réponse brute (toutes caméras confondues) : getLastEvent() parcourt
+                // plusieurs pages pour chaque caméra, on évite de redemander la même page à Blink.
+                $cacheKey = $email.'|'.$page;
+                $now = time();
+                if (isset(self::$_mediaPageCache[$cacheKey]) && ($now - self::$_mediaPageCache[$cacheKey]['t']) < self::MEDIA_PAGE_CACHE_TTL) {
+                    $jsonrep = self::$_mediaPageCache[$cacheKey]['data'];
+                } else {
+                    $jsonrep=self::queryGet($url,$email);
+                    if (is_array($jsonrep)) {
+                        self::$_mediaPageCache[$cacheKey] = array('t' => $now, 'data' => $jsonrep);
+                        self::logDiagMediaPage($page, $jsonrep);
+                    }
+                }
 
                 if (isset($jsonrep)) {
                     self::$_lastCloudRawCount = isset($jsonrep['media']) && is_array($jsonrep['media'])
@@ -1990,36 +2005,44 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
     public function getLastEvent($include_deleted=false)
     {
         self::logdebug('blink_camera->getLastEvent() '.$this->getName().' START');
-        // on boucle sur les pages au cas ou les premières pages ne contiendraient que des event supprimés
+        // L'ordre des clips renvoyés par Blink n'est pas garanti chronologique d'une page à l'autre :
+        // on parcourt les pages (jusqu'à une page vide ou en erreur) et on garde le clip le plus récent.
         $storage=$this->getConfiguration('storage');
-        $pageMax=50;
+        $pageMax=10;
         if ($storage=='local') {
             $pageMax=1;
         }
+        $pagesScanned=0;
+        $lastPage=0;
         for ($page=1;$page<=$pageMax;$page++) {
             $jsonvideo=$this->getVideoList($page);
-            if (isset($jsonvideo)) {
+            $pagesScanned++;
+            if (isset($jsonvideo) && is_array($jsonvideo)) {
                 foreach ($jsonvideo as $event) {
                     if ($storage=='local' || $include_deleted || $event['deleted']===false) {
-                        //self::logdebug('blink_camera->getLastEvent() '.$this->getName().' '.$event['created_at']);
                         if (!isset($last_event) || $last_event['created_at']<$event['created_at']) {
                             $last_event=$event;
+                            $lastPage=$page;
                         }
                     }
                 }
             }
-            if (isset($last_event)) {
-                self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['created_at']);
-                self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['media']);
-                self::getMedia($last_event['media'], $this->getId(), 'last','mp4');
-                return $last_event;
-            } else {
-                return null;
+            if ($storage=='local') {
+                break;
+            }
+            // Fin de pagination : page vide ou erreur d'appel (-1)
+            if (self::$_lastCloudRawCount <= 0) {
+                break;
             }
         }
-        $jsonstr='[{"id":"error",deleted":false,"device_id":"xxxxx","device_name":"xxxx","media":"xxxxxxx","thumbnail":"/plugins/blink_camera/medias/x0.png","created_at":"2019-01-01T00:00:01+0000"}]';
-        self::logdebug('blink_camera->getLastEvent() '.$this->getName().' END '.json_decode($jsonstr, true));
-        return json_decode($jsonstr, true);
+        if (isset($last_event)) {
+            self::logdebug('[TMP-DIAG] getLastEvent '.$this->getName().' pages='.$pagesScanned.' newest on page='.$lastPage);
+            self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['created_at']);
+            self::logdebug('blink_camera->getLastEvent() '.$this->getName().' return an event:'.$last_event['media']);
+            self::getMedia($last_event['media'], $this->getId(), 'last','mp4');
+            return $last_event;
+        }
+        return null;
     }
 
   private static function generateRandomString($length = 10) {
