@@ -312,8 +312,23 @@ trait BlinkOAuthTrait
         }
     }
 
-    private static function oauthRefreshAccessToken(string $refresh_token, string $hardware_id): ?array {
-        $client = new GuzzleHttp\Client(['verify' => false]);
+    /**
+     * True if an HTTP status denotes a transient server-side failure (retry later),
+     * as opposed to a definitive refusal (4xx: invalid/expired token, ...).
+     */
+    private static function isTransientStatus(int $code): bool {
+        return $code >= 500 || $code === 429 || $code === 408;
+    }
+
+    /**
+     * Refresh the OAuth access token.
+     * Returns ['tokens' => ?array, 'transient' => bool]:
+     *  - tokens set                  : refresh succeeded
+     *  - tokens null, transient=true : network/DNS/timeout/5xx/429/408 -> keep the session, retry later
+     *  - tokens null, transient=false: refresh_token really refused (4xx) or unusable response
+     */
+    private static function oauthRefreshAccessToken(string $refresh_token, string $hardware_id): array {
+        $client = new GuzzleHttp\Client(['verify' => false, 'http_errors' => false]);
         try {
             $r = $client->request('POST', self::OAUTH_TOKEN_URL, [
                 'headers' => [
@@ -329,20 +344,30 @@ trait BlinkOAuthTrait
                     'hardware_id'   => $hardware_id,
                 ],
             ]);
-            if ($r->getStatusCode() === 200) {
-                return json_decode((string)$r->getBody(), true);
+            $code = $r->getStatusCode();
+            if ($code === 200) {
+                $tokens = json_decode((string)$r->getBody(), true);
+                if (is_array($tokens) && !empty($tokens['access_token'])) {
+                    return ['tokens' => $tokens, 'transient' => false];
+                }
+                self::logdebug('oauthRefreshAccessToken: 200 without access_token');
+                return ['tokens' => null, 'transient' => false];
             }
-            self::logdebug('oauthRefreshAccessToken unexpected status: ' . $r->getStatusCode());
-            return null;
-        } catch (Exception $e) {
-            self::logdebug('oauthRefreshAccessToken ERROR: ' . $e->getMessage());
-            return null;
+            self::logdebug('oauthRefreshAccessToken unexpected status: ' . $code);
+            return ['tokens' => null, 'transient' => self::isTransientStatus($code)];
+        } catch (Exception $e) { // transport error (DNS, connection, timeout)
+            self::logdebug('oauthRefreshAccessToken ERROR (transient): ' . $e->getMessage());
+            return ['tokens' => null, 'transient' => true];
         }
     }
 
-    private static function getTierInfo(string $email): bool {
+    /**
+     * Fetch tier_info (region + account id).
+     * Returns 'ok', 'transient' (network/5xx/429/408: nothing learned, retry later) or 'refused'.
+     */
+    private static function getTierInfoStatus(string $email): string {
         $access_token = self::getConfigBlinkAccount($email, 'token');
-        $client       = new GuzzleHttp\Client(['verify' => false]);
+        $client       = new GuzzleHttp\Client(['verify' => false, 'http_errors' => false]);
         try {
             $r    = $client->request('GET', self::TIER_ENDPOINT, [
                 'headers' => [
@@ -350,17 +375,26 @@ trait BlinkOAuthTrait
                     'User-Agent'    => self::OAUTH_TOKEN_UA,
                 ],
             ]);
+            $code = $r->getStatusCode();
+            if ($code < 200 || $code >= 300) {
+                self::logdebug('getTierInfo unexpected status: ' . $code);
+                return self::isTransientStatus($code) ? 'transient' : 'refused';
+            }
             $data = json_decode((string)$r->getBody(), true);
             self::logdebug('getTierInfo: ' . print_r($data, true));
             $region_id  = $data['tier']      ?? ($data['region_id'] ?? ($data['region'] ?? 'prod'));
             $account_id = $data['account_id'] ?? ($data['id']      ?? '');
             if ($region_id)  { self::setConfigBlinkAccount($email, 'region',    $region_id);  }
             if ($account_id) { self::setConfigBlinkAccount($email, 'accountId', $account_id); }
-            return true;
+            return 'ok';
         } catch (Exception $e) {
-            self::logdebug('getTierInfo ERROR: ' . $e->getMessage());
-            return false;
+            self::logdebug('getTierInfo ERROR (transient): ' . $e->getMessage());
+            return 'transient';
         }
+    }
+
+    private static function getTierInfo(string $email): bool {
+        return self::getTierInfoStatus($email) === 'ok';
     }
 
     private static function finalizeOAuth(string $email, CookieJar $jar, string $verifier, string $challenge, string $hardware_id, ?string $startUrl): bool {
