@@ -1,3 +1,12 @@
+> 2026-12-18
+  + V4.0.8
+  + **Ergonomie des vues, alignées sur le modèle de plugin Jeedom 4.4** :
+  + **Page du plugin** : boutons au style du core (corrects en thème sombre), champ de recherche, affichage en tableau, message quand aucun équipement n'existe. Le type de caméra et le stockage, coupés sur les cartes, sont affichés en infobulle et en mode tableau.
+  + **Page équipement** : boutons regroupés, mise en page en deux colonnes (paramètres à gauche, informations Blink à droite sous forme de tableau), objets parents en arborescence, aide sur les champs, champ commentaire.
+  + **Onglet Commandes** : colonnes ID et État du core, options affichées selon le type de commande, plus de couleurs de fond fixes. Les champs « retour d'état » restent disponibles dans la configuration avancée de la commande.
+  + **Configuration du plugin** : sections et grille homogènes, cases à cocher de taille normale, bouton « Copier » pour l'URL du webhook, confirmation au style Jeedom.
+  + Correctif : la case « Afficher la vignette de caméra s'il n'y a pas de vidéo » n'est plus cochée d'office à l'ouverture de la configuration.
+
 > 2026-11-29
   + V4.0.6
   + **Correctif** : erreur `count(): Argument #1 ($value) must be of type Countable|array, null given` à l'ouverture de la fenêtre « Comptes Blink » (introduite en V4.0.5) : le nombre de comptes était affiché avant le chargement de la configuration. Les données sont maintenant chargées avant l'en-tête, et la liste des comptes est protégée contre une valeur absente.
