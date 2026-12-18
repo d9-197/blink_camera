@@ -1,3 +1,8 @@
+> 2026-12-18
+  + V4.0.7
+  + **Blink cloud clip deletion restored (to be confirmed)**: since the move to the v4 API (V4.0.3), deleting a clip only removed the local file. Cloud deletion is sent to Blink again, using the clip's v4 id. No v4 deletion endpoint is documented, so the former endpoint (`/api/v1/accounts/{id}/media/delete`) is used: whether it accepts v4 ids is not verified yet. The result (Blink status and response) is written to the log in debug mode (`deleteMediaCloud: ...`).
+  + Fix: the id is sent without conversion (above `PHP_INT_MAX` it would have been rounded), and success code `711` is recognised whether returned as a number or a string (it was only recognised as a string).
+
 > 2026-11-29
   + V4.0.6
   + **Fix**: `count(): Argument #1 ($value) must be of type Countable|array, null given` error when opening the "Blink accounts" window (introduced in V4.0.5): the number of accounts was displayed before the configuration was loaded. Data is now loaded before the header, and the account list is protected against a missing value.

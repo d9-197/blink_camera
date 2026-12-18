@@ -2619,6 +2619,38 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return @unlink($real);
     }
     
+    /**
+     * Endpoint de suppression des clips cloud.
+     * HYPOTHÈSE (non vérifiée contre Blink au 18/12/2026) : aucun endpoint de suppression v4 n'est
+     * documenté publiquement (blinkpy 0.26.0 n'en a pas ; les projets tiers qui lisent la liste v4
+     * appellent toujours cet endpoint v1). On suppose qu'il accepte les identifiants issus de
+     * POST /api/v4/accounts/{id}/media. Le résultat réel est journalisé (statut + corps de réponse).
+     */
+    const CLOUD_MEDIA_DELETE_URL = '/api/v1/accounts/%s/media/delete';
+
+    /**
+     * Corps JSON {"media_list":[id]}. L'identifiant est écrit tel quel s'il est numérique : un
+     * json_decode/json_encode PHP le convertirait en float au-delà de PHP_INT_MAX et le corromprait.
+     * HYPOTHÈSE : Blink attend un nombre (comme pour les anciens identifiants), pas une chaîne.
+     */
+    public static function buildCloudDeleteBody(string $mediaId): string {
+        if (ctype_digit($mediaId)) {
+            return '{"media_list":[' . (ltrim($mediaId, '0') ?: '0') . ']}';
+        }
+        return json_encode(array('media_list' => array($mediaId)));
+    }
+
+    /**
+     * Interprétation de la réponse de suppression. Ancien comportement connu (v1) : HTTP 200 et
+     * code 711 ("deleted"). HYPOTHÈSE : pour un id v4, un 2xx sans champ "code" vaut aussi succès.
+     * Un 2xx avec un autre code est traité comme un échec (pas de faux succès).
+     */
+    public static function isCloudDeleteSuccess(array $res): bool {
+        if ($res['status'] < 200 || $res['status'] >= 300) { return false; }
+        if (!is_array($res['body']) || !array_key_exists('code', $res['body'])) { return true; }
+        return (string) $res['body']['code'] === '711';
+    }
+
     public static function deleteMediaCloud($filepath,$idEquipment) {
         $filepath=self::resolveMediaPath($filepath);
         $cam=self::byId($idEquipment);
@@ -2626,51 +2658,46 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
             return false;
         }
         $email=$cam->getConfiguration('email');
-        //self::logdebug('deleteMediaCloud(filepath='.$filepath.') START');
-        // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !                
-        if (strpos($filepath, '/plugins/blink_camera/') !== false && strpos($filepath, '/medias/') !== false) {
-            $mediaId=explode('-',basename($filepath))[0];
-            if (strlen($mediaId) >= 16) {
-                // Identifiant issu de l'API v4 : l'ancien endpoint de suppression (v1) ne le connaît pas.
-                self::logdebug('deleteMediaCloud: cloud deletion not supported for v4 media id, local file only');
-                return false;
+        // On controle que l'on soit bien dans le dossier de stockage des medias du plugin !
+        if (strpos($filepath, '/plugins/blink_camera/') === false || strpos($filepath, '/medias/') === false) {
+            self::logdebug('Plugin blink camera try to delete file in Blink cloud but not in "medias" folder');
+            return false;
+        }
+        $mediaId=explode('-',basename($filepath))[0];
+        if ($mediaId === '' || !self::isConnected($email)) {
+            return false;
+        }
+        $accId=self::getConfigBlinkAccount($email,'accountId');
+        if (!$accId) {
+            return false;
+        }
+        $url=sprintf(self::CLOUD_MEDIA_DELETE_URL, $accId);
+        $res=self::apiCall($email, 'POST', $url, [
+            'body'    => self::buildCloudDeleteBody($mediaId),
+            'headers' => ['Content-Type' => 'application/json'],
+        ], 'queryPost');
+        $ok=self::isCloudDeleteSuccess($res);
+        self::logdebug('deleteMediaCloud: media='.$mediaId.' (len='.strlen($mediaId).') status='.$res['status']
+            .' result='.($ok ? 'OK' : 'FAILED').' body='.substr((string) $res['raw'], 0, 300)
+            .($res['error'] ? ' error='.$res['error'] : ''));
+        if (!$ok && is_array($res['body']) && isset($res['body']['message'])) {
+            self::logDebugBlinkResponse($res['body']['message']);
+        }
+        if ($ok) {
+            // La liste v4 en cache contiendrait encore le clip : on l'oublie pour ce compte.
+            foreach (array_keys(self::$_mediaPageCache) as $k) {
+                if (strpos($k, $email.'|') === 0) { unset(self::$_mediaPageCache[$k]); }
             }
-            if (isset($mediaId) && $mediaId!="" && self::isConnected($email)) {
-                $_accountBlink=self::getConfigBlinkAccount($email,'accountId');
-                $datas='{"media_list":['.$mediaId.']}';
-                $url='/api/v1/accounts/'.$_accountBlink.'/media/delete';
-                try {
-                    $jsonrep=self::queryPost($url,$datas,$email);
-                    $infoCmd=$cam->getCmd(null, 'last_event');
-                    if (is_object($infoCmd)) {
-                        $previous=$infoCmd->execCmd();
-                        $fichier=basename($filepath);
-                        if (strpos($fichier, $previous) !== false) {
-                            // Si on a supprimé le dernier event, on force le recalcul de la date de dernier event
-                            $cam->getLastEventDate(true);
-                        }
-                    }
-                    if ($jsonrep['code']==='711') {
-                        return true;
-                    } 
-                    return false;
-                } catch (TransferException $e) {
-                    $responseJson = json_decode('{code="999"}');
-                    $response = $e->getResponse();
-                    if (is_null($response)==false) {
-                        $responseJson = json_decode($response->getBody()->getContents(),true);
-                    }
-                    if (isset($responseJson['message'])) {
-                        self::logDebugBlinkResponse($responseJson['message']);
-                    }
-                    self::logdebug('An error occured during Blink Cloud call: '.$url. ' - ERROR:'.print_r($e->getMessage(), true));
-                    return false;
+            $infoCmd=$cam->getCmd(null, 'last_event');
+            if (is_object($infoCmd)) {
+                $previous=$infoCmd->execCmd();
+                if ($previous != '' && strpos(basename($filepath), (string) $previous) !== false) {
+                    // Si on a supprimé le dernier event, on force le recalcul de la date de dernier event
+                    $cam->getLastEventDate(true);
                 }
             }
-            return false;
-        } else {
-            self::logdebug('Plugin blink camera try to delete file in Blink cloud but not in "medias" folder');
         }
+        return $ok;
     }
 
     public static function endsWith($haystack, $needle)

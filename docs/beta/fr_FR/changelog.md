@@ -1,3 +1,8 @@
+> 2026-12-18
+  + V4.0.7
+  + **Suppression des clips sur le cloud Blink rétablie (à confirmer)** : depuis le passage à l'API v4 (V4.0.3), supprimer un clip n'effaçait que le fichier local. La suppression cloud est de nouveau envoyée à Blink avec l'identifiant v4 du clip. Aucun endpoint de suppression v4 n'étant documenté, l'ancien endpoint (`/api/v1/accounts/{id}/media/delete`) est utilisé : son acceptation des identifiants v4 n'est pas encore vérifiée. Le résultat (statut et réponse de Blink) est écrit dans le log en mode debug (`deleteMediaCloud: ...`).
+  + Correctif : l'identifiant est envoyé sans conversion (au-delà de `PHP_INT_MAX`, il aurait été arrondi), et le code de succès `711` est reconnu qu'il soit renvoyé en nombre ou en chaîne (il n'était reconnu qu'en chaîne).
+
 > 2026-11-29
   + V4.0.6
   + **Correctif** : erreur `count(): Argument #1 ($value) must be of type Countable|array, null given` à l'ouverture de la fenêtre « Comptes Blink » (introduite en V4.0.5) : le nombre de comptes était affiché avant le chargement de la configuration. Les données sont maintenant chargées avant l'en-tête, et la liste des comptes est protégée contre une valeur absente.
