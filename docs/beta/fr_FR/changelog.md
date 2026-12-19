@@ -2,6 +2,7 @@
   + V4.0.7
   + **Suppression des clips sur le cloud Blink rétablie (à confirmer)** : depuis le passage à l'API v4 (V4.0.3), supprimer un clip n'effaçait que le fichier local. La suppression cloud est de nouveau envoyée à Blink avec l'identifiant v4 du clip. Aucun endpoint de suppression v4 n'étant documenté, l'ancien endpoint (`/api/v1/accounts/{id}/media/delete`) est utilisé : son acceptation des identifiants v4 n'est pas encore vérifiée. Le résultat (statut et réponse de Blink) est écrit dans le log en mode debug (`deleteMediaCloud: ...`).
   + Correctif : l'identifiant est envoyé sans conversion (au-delà de `PHP_INT_MAX`, il aurait été arrondi), et le code de succès `711` est reconnu qu'il soit renvoyé en nombre ou en chaîne (il n'était reconnu qu'en chaîne).
+  + **Vérification TLS réactivée sur l'API REST Blink** : les appels passent désormais par `rest-<région>.immedia-semi.com` au lieu de `rest.<région>.immedia-semi.com`. Le nouveau nom est couvert par le certificat de Blink (`*.immedia-semi.com`), la vérification du certificat est donc réactivée pour tous les appels du plugin (l'option `verify => false` n'est plus utilisée nulle part). C'est la forme d'URL déjà utilisée pour `tier_info` et par la bibliothèque blinkpy. **ATTENTION** : comme pour l'authentification depuis la V4.0.4, un serveur sans bundle de certificats CA à jour ne pourra plus joindre l'API Blink.
 
 > 2026-11-29
   + V4.0.6
