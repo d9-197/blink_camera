@@ -1,4 +1,12 @@
 > 2026-12-19
+  + V4.0.10
+  + **Historique : ouverture plus rapide et plus lisible** :
+  + L'ouverture de l'historique ne réenregistre plus l'équipement (ce qui relançait des appels à Blink) : environ 3 secondes de gagnées à chaque ouverture, même en mode « Vignettes de la caméra ».
+  + Filtre par plage de date/heure (« Du … au … ») appliqué côté serveur, avant la limite du nombre maximum de vidéos : on peut donc retrouver des vidéos plus anciennes. Les téléchargements (tout ou par jour) suivent le filtre, et un jour couvert seulement en partie l'indique (« filtré de 10:00 à 14:30 »).
+  + Barre d'outils réorganisée : nombre de médias affiché à droite des boutons de mode, avec une explication quand la liste est limitée ; nombre par jour affiché à côté de la date (« 19/12/2026 — 15 vidéos »).
+  + Mode « Vignettes des vidéos » : un clic sur une vignette lance la vidéo correspondante.
+  + Heures au format 14:52:27, vignettes chargées au fil du défilement.
+  + Corrections : erreur JavaScript quand la caméra n'est pas connectée, titre de la fenêtre cassé par un nom de caméra contenant une apostrophe.
   + V4.0.9
   + **Page équipement : chargement plus rapide** :
   + Les listes Compte / Système / Caméra sont remplies par une seule requête asynchrone au lieu d'une quinzaine de requêtes synchrones qui bloquaient le navigateur. Le serveur n'interroge plus Blink que pour le compte de l'équipement (et non pour tous les comptes déclarés, plusieurs fois), et garde la liste des systèmes et caméras en cache 5 minutes. Le bouton « Recharger » relit les données chez Blink.
