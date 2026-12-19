@@ -106,3 +106,19 @@
   width: 100px;
   height: 100px;
 }
+/* Onglet Equipement : panneau "Informations Blink" (lecture seule) */
+#blink_info_panel .blink-info-table {
+  margin-bottom: 0;
+}
+#blink_info_panel .blink-info-table th {
+  border-top: none;
+  padding-top: 12px;
+  opacity: 0.8;
+}
+#blink_info_panel .blink-info-table td:first-child {
+  width: 40%;
+  padding-left: 20px;
+}
+#blink_info_panel .blink-info-table td:last-child {
+  word-break: break-word;
+}
