@@ -2630,7 +2630,50 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
      * Le filtre n'accepte que [A-Za-z0-9_.*-] (le délimiteur et les métacaractères dangereux sont refusés).
      * @return array|false liste de chemins complets, ou false si le dossier ou le filtre est invalide
      */
-    public static function listFilesForDownload($dirParam, $filter) {
+    /**
+     * Date/heure d'un média d'après son nom (id-AAAA-MM-JJ_HHMMSS.ext ou thumbnail-AAAA-MM-JJ_HHMMSS.jpg).
+     * @return string|null "AAAA-MM-JJ HH:MM:SS", ou null si le nom ne contient pas de date
+     */
+    public static function getMediaDateKey($filename) {
+        if (preg_match('/(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})(\d{2})/', (string) $filename, $m)) {
+            return $m[1].' '.$m[2].':'.$m[3].':'.$m[4];
+        }
+        return null;
+    }
+
+    /**
+     * Normalise une borne de filtre au format des champs datetime-local (AAAA-MM-JJTHH:MM).
+     * @return string "AAAA-MM-JJ HH:MM:SS" (secondes à 00 pour le début, 59 pour la fin), ou '' si invalide/vide
+     */
+    public static function normalizeMediaDateBound($value, $isEnd = false) {
+        $value = (string) $value;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value)) {
+            return '';
+        }
+        return str_replace('T', ' ', $value).($isEnd ? ':59' : ':00');
+    }
+
+    /**
+     * Le média est-il dans la plage [$keyFrom, $keyTo] (bornes déjà normalisées, '' = pas de borne) ?
+     */
+    public static function isMediaInDateRange($filename, $keyFrom, $keyTo) {
+        if ($keyFrom === '' && $keyTo === '') {
+            return true;
+        }
+        $key = self::getMediaDateKey($filename);
+        if ($key === null) {
+            return false;
+        }
+        if ($keyFrom !== '' && strcmp($key, $keyFrom) < 0) {
+            return false;
+        }
+        if ($keyTo !== '' && strcmp($key, $keyTo) > 0) {
+            return false;
+        }
+        return true;
+    }
+
+    public static function listFilesForDownload($dirParam, $filter, $from = '', $to = '') {
         $dir = self::resolveMediaPath($dirParam);
         if ($dir === false || !is_dir($dir)) {
             return false;
@@ -2639,13 +2682,16 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         if ($filter !== '' && (strlen($filter) > 200 || !preg_match('/^[A-Za-z0-9_.*-]+$/', $filter))) {
             return false;
         }
+        $keyFrom = self::normalizeMediaDateBound($from);
+        $keyTo = self::normalizeMediaDateBound($to, true);
         $files = array();
         foreach (scandir($dir) as $entry) {
             $full = $dir . DIRECTORY_SEPARATOR . $entry;
             if ($entry === '.' || $entry === '..' || is_link($full) || !is_file($full)) {
                 continue;
             }
-            if ($filter === '' || preg_match('~' . $filter . '~i', $entry) === 1) {
+            if (($filter === '' || preg_match('~' . $filter . '~i', $entry) === 1)
+                && self::isMediaInDateRange($entry, $keyFrom, $keyTo)) {
                 $files[] = $full;
             }
         }

@@ -98,23 +98,27 @@ $cameraNameEncoded=urlencode($blink_camera->getName());
 ?>
 <?php
 // Filtre par plage de date/heure (valeurs au format des champs datetime-local : AAAA-MM-JJTHH:MM).
-$filterFrom=init('from','');
-$filterTo=init('to','');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $filterFrom)) { $filterFrom=''; }
-if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $filterTo)) { $filterTo=''; }
-$isFiltered=($filterFrom!=='' || $filterTo!=='');
-$keyFrom=($filterFrom!=='') ? str_replace('T',' ',$filterFrom).':00' : '';
-$keyTo=($filterTo!=='') ? str_replace('T',' ',$filterTo).':59' : '';
+$keyFrom=blink_camera::normalizeMediaDateBound(init('from',''));
+$keyTo=blink_camera::normalizeMediaDateBound(init('to',''), true);
+$filterFrom=($keyFrom!=='') ? init('from') : '';
+$filterTo=($keyTo!=='') ? init('to') : '';
+$isFiltered=($keyFrom!=='' || $keyTo!=='');
+// Paramètres à ajouter aux liens de téléchargement pour qu'ils suivent le filtre.
+$rangeParams=($filterFrom!=='' ? '&from='.urlencode($filterFrom) : '').($filterTo!=='' ? '&to='.urlencode($filterTo) : '');
 $videoFiltered=array();
 // Ajoute un fichier au jour $date s'il est dans la plage demandée.
-// $hms = HHMMSS extrait du nom de fichier (partie après le "_").
 $addMedia=function($fichier,$date) use (&$videoFiltered,$keyFrom,$keyTo) {
-    $parts=explode('_',$fichier);
-    $hms=isset($parts[1]) ? substr($parts[1],0,6) : '000000';
-    $key=$date.' '.substr($hms,0,2).':'.substr($hms,2,2).':'.substr($hms,4,2);
-    if ($keyFrom!=='' && strcmp($key,$keyFrom)<0) { return; }
-    if ($keyTo!=='' && strcmp($key,$keyTo)>0) { return; }
+    if (!blink_camera::isMediaInDateRange($fichier,$keyFrom,$keyTo)) { return; }
     $videoFiltered[$date][]=array('id'=>$fichier);
+};
+// Libellé indiquant qu'un jour n'est que partiellement couvert par le filtre ('' si le jour est entier).
+$partialDayLabel=function($date) use ($keyFrom,$keyTo) {
+    $debut=($keyFrom!=='' && substr($keyFrom,0,10)===$date && substr($keyFrom,11,5)!=='00:00') ? substr($keyFrom,11,5) : '';
+    $fin=($keyTo!=='' && substr($keyTo,0,10)===$date && substr($keyTo,11,5)!=='23:59') ? substr($keyTo,11,5) : '';
+    if ($debut!=='' && $fin!=='') { return __('filtré de', __FILE__).' '.$debut.' '.__('à', __FILE__).' '.$fin; }
+    if ($debut!=='') { return __('filtré à partir de', __FILE__).' '.$debut; }
+    if ($fin!=='') { return __('filtré jusqu\'à', __FILE__).' '.$fin; }
+    return '';
 };
 $nbMax= (int) config::byKey('nb_max_video', 'blink_camera');
 if ($nbMax <= 0) {
@@ -195,6 +199,7 @@ if ($totalMedia==0) {
 .blink_historyFilter { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
 .blink_historyFilter input[type=datetime-local] { width:auto; display:inline-block; }
 .blink_cameraHistoryDate .blink_dayCount { opacity:0.7; }
+.blink_cameraHistoryDate .blink_dayPartial { margin-left:8px; color:var(--al-warning-color, #f0ad4e); font-size:0.85em; }
 </style>
 <div class="blink_historyToolbar">
     <button type="button" class="btn btn-secondary" id="btn-mp4">{{Vidéos}}</button>
@@ -204,8 +209,8 @@ if ($totalMedia==0) {
         <?=htmlspecialchars($summary)?>
         <?php if ($summaryTitle!=='') { ?><i class="fas fa-info-circle"></i><?php } ?>
     </span>
-    <a class="btn btn-success blink_historyDownloadAll" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterAllEncoded?>&archive=<?=$cameraNameEncoded?>">
-        <i class="fas fa-download"></i> {{Tout télécharger}}
+    <a class="btn btn-success blink_historyDownloadAll" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterAllEncoded?>&archive=<?=$cameraNameEncoded?><?=$rangeParams?>"<?=$isFiltered ? ' title="{{Télécharge uniquement les médias de la période filtrée}}"' : ''?>>
+        <i class="fas fa-download"></i> <?=$isFiltered ? '{{Télécharger la sélection}}' : '{{Tout télécharger}}'?>
     </a>
 </div>
 <div class="blink_historyFilter">
@@ -228,6 +233,7 @@ foreach ($videoFiltered as $date => $videoByDate) {
     $filterDateEncoded=urlencode($thumbFilter.'.*'.$date.'.*'.$formatMedia);
     $archiveName=urlencode($blink_camera->getName().'-'.$date);
     $dateLabel=blink_camera::getDateLocaleJeedom($date);
+    $partiel=$partialDayLabel($date);
     $nbJour=count($videoByDate);
     if ($nbMax>0) {
         $nbJour=min($nbJour, $nbMax-$cptVideo);
@@ -242,8 +248,12 @@ foreach ($videoFiltered as $date => $videoByDate) {
     <div class="div_dayContainer">
         <legend>
             <a class="btn btn-xs btn-default toggleList toggleList_<?=$cptDate?>"><i class="<?=$icone?>"></i></a>
-            <span class="blink_cameraHistoryDate spacer-left-5"><?=$dateLabel?> <span class="blink_dayCount">— <?=$nomMedia($nbJour)?></span></span>
-            <a class="btn btn-xs btn-success spacer-left-5" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterDateEncoded?>&archive=<?=$archiveName?>" ><i class="fas fa-download"></i></a>
+            <span class="blink_cameraHistoryDate spacer-left-5"><?=$dateLabel?> <span class="blink_dayCount">— <?=$nomMedia($nbJour)?></span>
+<?php if ($partiel!=='') { ?>
+                <span class="blink_dayPartial" title="{{Seule une partie de la journée est affichée (filtre de dates)}}"><i class="fas fa-filter"></i> <?=htmlspecialchars($partiel)?></span>
+<?php } ?>
+            </span>
+            <a class="btn btn-xs btn-success spacer-left-5" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterDateEncoded?>&archive=<?=$archiveName?><?=$rangeParams?>" title="<?=$partiel!=='' ? '{{Télécharger les médias affichés pour ce jour}}' : '{{Télécharger ce jour}}'?>"><i class="fas fa-download"></i></a>
         </legend>
 <?php
     if ($cptDate==1) {
