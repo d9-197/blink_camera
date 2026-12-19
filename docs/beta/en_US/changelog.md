@@ -1,4 +1,11 @@
 > 2026-12-18
+  + V4.0.8
+  + **Views usability, aligned with the Jeedom 4.4 plugin template**:
+  + **Plugin page**: core-styled buttons (correct in dark theme), search field, table display, message when there is no device. Camera type and storage, which were cut off on the cards, are shown as a tooltip and in table mode.
+  + **Device page**: grouped buttons, two-column layout (settings on the left, Blink information as a table on the right), parent objects shown as a tree, field help, comment field.
+  + **Commands tab**: core ID and State columns, options shown according to the command type, no more fixed background colours. "Return state" fields remain available in the command advanced configuration.
+  + **Plugin configuration**: consistent sections and grid, normal-size checkboxes, "Copy" button for the webhook URL, Jeedom-style confirmation.
+  + Fix: the "Show camera thumbnail if no video" checkbox is no longer forced on when opening the configuration.
   + V4.0.7
   + **Blink cloud clip deletion restored (to be confirmed)**: since the move to the v4 API (V4.0.3), deleting a clip only removed the local file. Cloud deletion is sent to Blink again, using the clip's v4 id. No v4 deletion endpoint is documented, so the former endpoint (`/api/v1/accounts/{id}/media/delete`) is used: whether it accepts v4 ids is not verified yet. The result (Blink status and response) is written to the log in debug mode (`deleteMediaCloud: ...`).
   + Fix: the id is sent without conversion (above `PHP_INT_MAX` it would have been rounded), and success code `711` is recognised whether returned as a number or a string (it was only recognised as a string).

@@ -1,4 +1,11 @@
 > 2026-12-18
+  + V4.0.8
+  + **Ergonomie des vues, alignées sur le modèle de plugin Jeedom 4.4** :
+  + **Page du plugin** : boutons au style du core (corrects en thème sombre), champ de recherche, affichage en tableau, message quand aucun équipement n'existe. Le type de caméra et le stockage, coupés sur les cartes, sont affichés en infobulle et en mode tableau.
+  + **Page équipement** : boutons regroupés, mise en page en deux colonnes (paramètres à gauche, informations Blink à droite sous forme de tableau), objets parents en arborescence, aide sur les champs, champ commentaire.
+  + **Onglet Commandes** : colonnes ID et État du core, options affichées selon le type de commande, plus de couleurs de fond fixes. Les champs « retour d'état » restent disponibles dans la configuration avancée de la commande.
+  + **Configuration du plugin** : sections et grille homogènes, cases à cocher de taille normale, bouton « Copier » pour l'URL du webhook, confirmation au style Jeedom.
+  + Correctif : la case « Afficher la vignette de caméra s'il n'y a pas de vidéo » n'est plus cochée d'office à l'ouverture de la configuration.
   + V4.0.7
   + **Suppression des clips sur le cloud Blink rétablie (à confirmer)** : depuis le passage à l'API v4 (V4.0.3), supprimer un clip n'effaçait que le fichier local. La suppression cloud est de nouveau envoyée à Blink avec l'identifiant v4 du clip. Aucun endpoint de suppression v4 n'étant documenté, l'ancien endpoint (`/api/v1/accounts/{id}/media/delete`) est utilisé : son acceptation des identifiants v4 n'est pas encore vérifiée. Le résultat (statut et réponse de Blink) est écrit dans le log en mode debug (`deleteMediaCloud: ...`).
   + Correctif : l'identifiant est envoyé sans conversion (au-delà de `PHP_INT_MAX`, il aurait été arrondi), et le code de succès `711` est reconnu qu'il soit renvoyé en nombre ou en chaîne (il n'était reconnu qu'en chaîne).
