@@ -38,6 +38,8 @@
         "Données réactualisées": "Refreshed data"
     },
     "plugins\/blink_camera\/desktop\/js\/blink_camera_config2.js": {
+        "Chargement...": "Loading...",
+        "Erreur": "Error",
         "Ajout des caméras": "Search for cameras",
         "Comptes Blink": "Blink accounts",
         "Erreur lors de la mise à jour de la configuration du compte": "Error during the update of the configuration of the account.",
@@ -250,6 +252,8 @@
         "Adresse e-mail invalide": "Invalid e-mail address",
         "Aucune méthode correspondante à : ": "No matching method for: ",
         "Code PIN invalide": "Invalid PIN code",
+        "Compte Blink inconnu": "Unknown Blink account",
+        "Impossible de lire les systèmes et caméras chez Blink pour ce compte": "Unable to read systems and cameras from Blink for this account",
         "Fichier introuvable": "File not found",
         "Paramètre non autorisé": "Parameter not allowed",
         "Unable to load Blink Camera configuration.": "Unable to load Blink Camera configuration.",

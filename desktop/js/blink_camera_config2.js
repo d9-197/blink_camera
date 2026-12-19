@@ -42,210 +42,139 @@ function openAccount(event) {
     contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.account&id=' + document.getElementById('ideq').value });
 }
 document.querySelector(".eqLogicAction[data-action=account]").addEventListener('click', openAccount);
-function getEmails(forceValue) {
+/*
+ * Listes Compte / Système / Caméra de la page équipement.
+ * Une seule requête asynchrone (getSelectData) remplit les trois listes ; le serveur n'interroge
+ * Blink que pour le compte affiché et garde le résultat en cache quelques minutes.
+ * Le bouton "Recharger" force la relecture chez Blink (refresh=1).
+ */
+var blinkSelectState = { email: '', networks: [], requestId: 0 };
+
+function blinkAjax(data, success) {
   domUtils.ajax({
     type: "POST",
-    async: false,
     url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-    data: {
-      action: "getEmails",
-      ideq: document.getElementById("ideq").value,
-    },
-
+    data: data,
     dataType: 'json',
+    global: false,
     error: function (request, status, error) {
-      handleAjaxError(request, status, error, document.getElementById('div_alert'));
+      handleAjaxError(request, status, error);
     },
-    success: function (data) {
-      if (data.state != 'ok') {
-        //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-        document.getElementById('div_alert').showAlert({
-          message: "'" + data.result + "'",
-          level: 'danger'
-        });
-        if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-        return;
-      } else {
-        dataParsed = JSON.parse(data.result);
-        if (dataParsed != null && dataParsed.message) {
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          document.getElementById('div_alert').showAlert({
-            message: dataParsed.message.replace('\{\{', '{{').replace('\}\}', '}}'),
-            level: 'warning'
-          });
-        } else {
-          document.getElementById('select_email').disabled = false;
-          document.getElementById('select_email').innerHTML = "";
-          dataParsed.forEach(function (key, value) {
-            mySelect = document.getElementById('select_email');
-            mySelect.options[mySelect.options.length] = new Option(key, key);
-          });
-          if (forceValue) {
-            setEmail();
-          } else {
-            getEmail();
-          }
-          getNetworks();
-        }
+    success: function (res) {
+      if (!res || res.state != 'ok') {
+        jeedomUtils.showAlert({ message: (res && res.result) ? res.result : '{{Erreur}}', level: 'danger' });
         return;
       }
+      if (success) { success(res.result); }
     }
   });
-
 }
 
-function getNetworks(forceValue) {
-  //alert('getNetworks');
-  if (document.getElementById('select_email').value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "getNetworks",
-        email: document.getElementById('select_email').value,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        } else {
-          dataParsed = JSON.parse(data.result);
-          if (dataParsed == null) {
-          } else {
-            document.getElementById('select_reseau').disabled = false;
-            document.getElementById('select_reseau').innerHTML = "";
-            dataParsed.forEach(function (key, value) {
-              mySelect = document.getElementById('select_reseau');
-              mySelect.options[mySelect.options.length] = new Option(key['network_name'], key['network_id']);
-            });
-            if (forceValue) {
-              setNetwork();
-            } else {
-              getNetwork();
-            }
-            getCameras();
-          }
-          return;
-        }
-      }
-    });
-  }
-
-}
-
-function getCameras(forceValue) {
-  // alert('getCameras');
-  //if (document.getElementById('select_reseau').options[document.getElementById('select_reseau').selectedIndex].value!="") {
-  domUtils.ajax({
-    type: "POST",
-    async: false,
-    url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-    data: {
-      action: "getCameras",
-      netid: document.getElementById('select_reseau').value,
-    },
-
-    dataType: 'json',
-    error: function (request, status, error) {
-      handleAjaxError(request, status, error, document.getElementById('div_alert'));
-    },
-    success: function (data) {
-      if (data.state != 'ok') {
-        //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-        document.getElementById('div_alert').showAlert({
-          message: "'" + data.result + "'",
-          level: 'danger'
-        });
-        if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-        return;
-      } else {
-        dataParsed = JSON.parse(data.result);
-        if (dataParsed != null && dataParsed.message) {
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          document.getElementById('div_alert').showAlert({
-            message: dataParsed.message.replace('\{\{', '{{').replace('\}\}', '}}'),
-            level: 'warning'
-          });
-        } else {
-          document.getElementById('select_camera').disabled = false;
-          document.getElementById('select_camera').innerHTML = "";
-          if (dataParsed!=null) {
-            dataParsed.forEach(function (key, value) {
-              mySelect = document.getElementById('select_camera');
-              mySelect.options[mySelect.options.length] = new Option(key['device_name'], key['device_id']);
-            });
-          }
-          if (forceValue) {
-            setCamera();
-          } else {
-            getCamera();
-          }
-        }
-        return;
-      }
-    }
+function blinkFillSelect(selectId, items, valueKey, textKey, selectedValue, selectedText) {
+  var select = document.getElementById(selectId);
+  var html = '';
+  var found = false;
+  (items || []).forEach(function (item) {
+    var value = (valueKey === null) ? item : item[valueKey];
+    var text = (textKey === null) ? item : item[textKey];
+    if (String(value) === String(selectedValue)) { found = true; }
+    html += '<option value="' + blinkEscapeHtml(value) + '">' + blinkEscapeHtml(text) + '</option>';
   });
-  //}
-}
-
-function getEmail() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "getEmail",
-        ideq: document.getElementById("ideq").value,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        } else {
-          dataParsed = JSON.parse(data.result);
-          if (dataParsed.message) {
-            if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-            document.getElementById('div_alert').showAlert({
-              message: dataParsed.message.replace('\{\{', '{{').replace('\}\}', '}}'),
-              level: 'warning'
-            });
-          } else {
-            //document.getElementById('select_email').val(dataParsed);
-            var optionExists = checkOptionValueExist("select_email", dataParsed);
-            if (!optionExists) {
-              mySelect = document.getElementById('select_email');
-              mySelect.options[mySelect.options.length] = new Option(dataParsed, dataParsed);
-            }
-            document.getElementById('select_email').value = dataParsed;
-          }
-          return;
-        }
-      }
-    });
+  // Valeur enregistrée sur l'équipement mais absente chez Blink : on la garde affichée.
+  if (!found && selectedValue !== '' && selectedValue !== null && typeof selectedValue !== 'undefined') {
+    html += '<option value="' + blinkEscapeHtml(selectedValue) + '">' + blinkEscapeHtml(selectedText || selectedValue) + '</option>';
   }
+  select.innerHTML = html;
+  if (selectedValue !== '' && selectedValue !== null && typeof selectedValue !== 'undefined') {
+    select.value = String(selectedValue);
+  }
+  select.disabled = false;
 }
+
+function blinkCamerasOf(networkId) {
+  var cams = [];
+  blinkSelectState.networks.forEach(function (net) {
+    if (String(net.network_id) === String(networkId)) { cams = net.camera || []; }
+  });
+  return cams;
+}
+
+function blinkSetSelectsLoading() {
+  ['select_email', 'select_reseau', 'select_camera'].forEach(function (id) {
+    var select = document.getElementById(id);
+    select.disabled = true;
+    select.innerHTML = '<option value="">{{Chargement...}}</option>';
+  });
+}
+
+// Remplit les trois listes avec les valeurs de l'équipement.
+function initSelect(refresh) {
+  var ideq = document.getElementById('ideq').value;
+  if (ideq == '') { return; }
+  var requestId = ++blinkSelectState.requestId;
+  blinkSetSelectsLoading();
+  blinkAjax({ action: 'getSelectData', ideq: ideq, refresh: refresh ? 1 : 0 }, function (result) {
+    if (requestId !== blinkSelectState.requestId) { return; } // réponse d'un chargement plus ancien
+    var data = JSON.parse(result);
+    blinkSelectState.email = data.email;
+    blinkSelectState.networks = data.networks || [];
+    if (data.warning) { jeedomUtils.showAlert({ message: data.warning, level: 'warning' }); }
+    var cur = data.current || {};
+    var sameAccount = (cur.email === data.email);
+    blinkFillSelect('select_email', data.emails, null, null, data.email, data.email);
+    blinkFillSelect('select_reseau', blinkSelectState.networks, 'network_id', 'network_name',
+      sameAccount ? cur.network_id : '', sameAccount ? cur.network_name : '');
+    var netId = document.getElementById('select_reseau').value;
+    blinkFillSelect('select_camera', blinkCamerasOf(netId), 'device_id', 'device_name',
+      (sameAccount && netId === cur.network_id) ? cur.camera_id : '',
+      (sameAccount && netId === cur.network_id) ? cur.camera_name : '');
+  });
+}
+
+// Enregistre en une seule sauvegarde le compte, le système et la caméra sélectionnés.
+function blinkSaveSelection() {
+  var ideq = document.getElementById('ideq').value;
+  if (ideq == '') { return; }
+  var net = document.getElementById('select_reseau');
+  var cam = document.getElementById('select_camera');
+  blinkAjax({
+    action: 'setBlinkDevice',
+    ideq: ideq,
+    email: document.getElementById('select_email').value,
+    netid: net.value,
+    netname: net.selectedIndex >= 0 ? net.options[net.selectedIndex].text : '',
+    devid: cam.value,
+    devname: cam.selectedIndex >= 0 ? cam.options[cam.selectedIndex].text : ''
+  });
+}
+
+// Changement de compte : on charge ses systèmes, on prend le premier système et la première caméra.
+function blinkOnEmailChange() {
+  var email = document.getElementById('select_email').value;
+  var requestId = ++blinkSelectState.requestId;
+  ['select_reseau', 'select_camera'].forEach(function (id) {
+    var select = document.getElementById(id);
+    select.disabled = true;
+    select.innerHTML = '<option value="">{{Chargement...}}</option>';
+  });
+  blinkAjax({ action: 'getSelectData', ideq: document.getElementById('ideq').value, email: email }, function (result) {
+    if (requestId !== blinkSelectState.requestId) { return; }
+    var data = JSON.parse(result);
+    blinkSelectState.email = data.email;
+    blinkSelectState.networks = data.networks || [];
+    if (data.warning) { jeedomUtils.showAlert({ message: data.warning, level: 'warning' }); }
+    blinkFillSelect('select_reseau', blinkSelectState.networks, 'network_id', 'network_name', '', '');
+    blinkFillSelect('select_camera', blinkCamerasOf(document.getElementById('select_reseau').value), 'device_id', 'device_name', '', '');
+    blinkSaveSelection();
+  });
+}
+
+// Changement de système : les caméras sont déjà connues, aucun appel à Blink.
+function blinkOnNetworkChange() {
+  blinkFillSelect('select_camera', blinkCamerasOf(document.getElementById('select_reseau').value), 'device_id', 'device_name', '', '');
+  blinkSaveSelection();
+}
+
 function checkOptionValueExist(mySelect, myOption) {
   for (i = 0; i < document.getElementById(mySelect).length; ++i) {
     if (document.getElementById(mySelect).options[i].value == myOption) {
@@ -253,197 +182,6 @@ function checkOptionValueExist(mySelect, myOption) {
     }
   }
   return false;
-}
-function setEmail() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "setEmail",
-        ideq: document.getElementById("ideq").value,
-        email: document.getElementById('select_email').value,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        }
-      }
-    });
-  }
-}
-function getNetwork() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "getNetwork",
-        ideq: document.getElementById("ideq").value,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        } else {
-          dataParsed = JSON.parse(data.result);
-          if (dataParsed.message) {
-            if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-            document.getElementById('div_alert').showAlert({
-              message: dataParsed.message.replace('\{\{', '{{').replace('\}\}', '}}'),
-              level: 'warning'
-            });
-          } else {
-            var optionExists = checkOptionValueExist('select_reseau', dataParsed['network_id']);
-            if (!optionExists) {
-              mySelect = document.getElementById('select_reseau');
-              mySelect.options[mySelect.options.length] = new Option(dataParsed['network_name'], dataParsed['network_id']);
-            }
-            document.getElementById('select_reseau').value = dataParsed['network_id'];
-          }
-          return;
-        }
-      }
-    });
-  }
-}
-function setNetwork() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "setNetwork",
-        ideq: document.getElementById("ideq").value,
-        netid: document.getElementById('select_reseau').options[document.getElementById('select_reseau').selectedIndex].value,
-        netname: document.getElementById('select_reseau').options[document.getElementById('select_reseau').selectedIndex].text,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        }
-      }
-    });
-  }
-}
-function getCamera() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "getCamera",
-        ideq: document.getElementById("ideq").value,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          //document.getElementById('div_alert').showAlert({message: data.result.replace('\{\{','').replace('\}\}',''), level: 'danger'});
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        } else {
-          dataParsed = JSON.parse(data.result);
-          if (dataParsed.message) {
-            if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-            document.getElementById('div_alert').showAlert({
-              message: dataParsed.message.replace('\{\{', '{{').replace('\}\}', '}}'),
-              level: 'warning'
-            });
-          } else {
-            var optionExists = checkOptionValueExist('select_camera', dataParsed['device_id']);
-            if (!optionExists) {
-              mySelect = document.getElementById('select_camera');
-              mySelect.options[mySelect.options.length] = new Option(dataParsed['device_name'], dataParsed['device_id']);
-            }
-            document.getElementById('select_camera').value = dataParsed['device_id'];
-
-          }
-          return;
-        }
-      }
-    });
-  }
-};
-function setCamera() {
-  if (document.getElementById("ideq").value != "") {
-    domUtils.ajax({
-      type: "POST",
-      async: false,
-      url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
-      data: {
-        action: "setCamera",
-        ideq: document.getElementById("ideq").value,
-        devid: document.getElementById('select_camera').options[document.getElementById('select_camera').selectedIndex].value,
-        devname: document.getElementById('select_camera').options[document.getElementById('select_camera').selectedIndex].text,
-      },
-
-      dataType: 'json',
-      error: function (request, status, error) {
-        handleAjaxError(request, status, error, document.getElementById('div_alert'));
-      },
-      success: function (data) {
-        if (data.state != 'ok') {
-          document.getElementById('div_alert').showAlert({
-            message: "'" + data.result + "'",
-            level: 'danger'
-          });
-          if (document.getElementById('blink_cfg')!=null) {document.getElementById('blink_cfg').unseen();}
-          return;
-        }
-      }
-    });
-  }
-}
-function initSelect() {
-  getEmails();
-  getEmail();
-  //setTimeout( getEmail(), 500);
-  getNetworks();
-  getNetwork();
-  getCameras();
-  getCamera();
 }
 function updateConfigAccount(email, key, value) {
   domUtils.ajax({

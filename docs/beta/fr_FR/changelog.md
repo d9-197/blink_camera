@@ -1,3 +1,11 @@
+> 2026-12-19
+  + V4.0.9
+  + **Page équipement : chargement plus rapide** :
+  + Les listes Compte / Système / Caméra sont remplies par une seule requête asynchrone au lieu d'une quinzaine de requêtes synchrones qui bloquaient le navigateur. Le serveur n'interroge plus Blink que pour le compte de l'équipement (et non pour tous les comptes déclarés, plusieurs fois), et garde la liste des systèmes et caméras en cache 5 minutes. Le bouton « Recharger » relit les données chez Blink.
+  + Le chargement n'est plus lancé deux fois à l'ouverture d'un équipement.
+  + Onglet Commandes : suppression d'une requête AJAX inutile par commande.
+  + Changer de compte, de système ou de caméra enregistre l'équipement en une seule sauvegarde (au lieu d'une par liste).
+
 > 2026-12-18
   + V4.0.8
   + **Ergonomie des vues, alignées sur le modèle de plugin Jeedom 4.4** :

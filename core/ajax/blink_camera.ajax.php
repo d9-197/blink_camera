@@ -59,112 +59,62 @@ try {
 		ajax::success($return);
     }
 
-    if (init('action') == 'getEmails') {
-        $config = blink_camera::getConfigBlinkAccountsList();
-		if ($config===null) {
-			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
+    // Tout ce qu'il faut pour remplir les listes Compte / Système / Caméra de la page équipement,
+    // en une seule requête et un seul appel Blink (compte sélectionné uniquement, mis en cache).
+    // email (facultatif) : compte à afficher, sinon celui de l'équipement. refresh=1 : ignore le cache.
+    if (init('action') == 'getSelectData') {
+        $cam = $requireCam();
+        $emails = blink_camera::getConfigBlinkAccountsList();
+        $current = array(
+            'email'        => (string) $cam->getConfiguration('email'),
+            'network_id'   => (string) $cam->getConfiguration('network_id'),
+            'network_name' => (string) $cam->getConfiguration('network_name'),
+            'camera_id'    => (string) $cam->getConfiguration('camera_id'),
+            'camera_name'  => (string) $cam->getConfiguration('camera_name'),
+        );
+        $email = trim((string) init('email'));
+        if ($email === '') {
+            $email = ($current['email'] !== '') ? $current['email'] : (string) ($emails[0] ?? '');
+        } elseif (!in_array($email, $emails, true)) {
+            throw new Exception(__('Compte Blink inconnu', __FILE__));
         }
-        $return=json_encode($config);
-		ajax::success($return);
-    }
-    if (init('action') == 'getNetworks') {
-        $config = blink_camera::getAccountConfigDatas(false,false);
-        if ($config===null) {
-            throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-        }
-        $return=json_encode(array());
-        foreach ($config as $emails) {
-            foreach ($emails as $email) {
-                if ($email['email']===init('email')) {
-                    $return=json_encode($email['networks']);
-                }
+        $networks = array();
+        $warning = '';
+        if ($email !== '' && in_array($email, $emails, true)) {
+            $networks = blink_camera::getAccountTree($email, init('refresh') != '1');
+            if ($networks === null) {
+                $networks = array();
+                $warning = __('Impossible de lire les systèmes et caméras chez Blink pour ce compte', __FILE__);
             }
         }
-        ajax::success($return);
-    }
-    if (init('action') == 'getCameras') {
-        $config = blink_camera::getAccountConfigDatas(false,false);
-        if ($config===null) {
-            throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-        }
-        $return=json_encode(array());
-        foreach ($config as $emails) {
-            foreach ($emails as $email) {
-                foreach ($email['networks'] as $network) {
-                    if ($network['network_id']===init('netid')) {
-                        $return=json_encode($network['camera']);
-                    }
-                }
-            }
-        }
-        ajax::success($return);
+        ajax::success(json_encode(array(
+            'emails'   => $emails,
+            'email'    => $email,
+            'current'  => $current,
+            'networks' => $networks,
+            'warning'  => $warning,
+        )));
     }
 
-    if (init('action') == 'getEmail') {
-        $cam=$requireCam();
-        $config = $cam->getConfiguration('email');
-		/*if ($config==null) {
-			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-        }*/
-        $return=json_encode($config);
-		ajax::success($return);
-    }
-    if (init('action') == 'setEmail') {
-        $cam=$requireCam();
-        $newEmail=trim((string) init('email'));
-        if ($newEmail!=="") {
-            $newEmail=$requireEmail();
-            $cam->setConfiguration('email',$newEmail);
-            $cam->save();
+    // Enregistre compte, système et caméra en une seule sauvegarde (une valeur vide n'est pas modifiée).
+    if (init('action') == 'setBlinkDevice') {
+        $cam = $requireCam();
+        if (trim((string) init('email')) !== '') {
+            $cam->setConfiguration('email', $requireEmail());
         }
-        $json='{"status":"true"}';
-        $return=json_encode($json);
-		ajax::success($return);
-    }
-    if (init('action') == 'getNetwork') {
-        $cam=$requireCam();
-        $config=json_encode(array('network_id'=>(string)$cam->getConfiguration('network_id'),'network_name'=>(string)$cam->getConfiguration('network_name')));
-		/*if ($config==null) {
-			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-        }*/
-		ajax::success($config);
-    }
-    if (init('action') == 'setNetwork') {
-        $cam=$requireCam();
-        $newNetId=init('netid');
-        $newNetName=init('netname');
-        if ($newNetId!="" && $newNetName!="") {
-            $cam->setConfiguration('network_id',$newNetId);
-            $cam->setConfiguration('network_name',$newNetName);
-            $cam->save();
+        if (init('netid') != '' && init('netname') != '') {
+            $cam->setConfiguration('network_id', init('netid'));
+            $cam->setConfiguration('network_name', init('netname'));
         }
-        blink_camera::logdebug('blink_camera.ajax - setNetwork: '.$cam->getConfiguration('network_id').' - '.$cam->getConfiguration('network_name'));
-        $json='{"status":"true"}';
-        $return=json_encode($json);
-		ajax::success($return);
-    }
-    if (init('action') == 'getCamera') {
-        $cam=$requireCam();
-        $config=json_encode(array('device_id'=>(string)$cam->getConfiguration('camera_id'),'device_name'=>(string)$cam->getConfiguration('camera_name')));
-		/*if ($config==null) {
-			throw new Exception(__('Unable to load Blink Camera configuration.', __FILE__));
-        }*/
-		ajax::success($config);
-    }
-    if (init('action') == 'setCamera') {
-        $cam=$requireCam();
-        $newDevId=init('devid');
-        $newDevName=init('devname');
-        if ($newDevId!="" && $newDevName!="") {
-            $cam->setConfiguration('camera_id',$newDevId);
-            $cam->setConfiguration('camera_name',$newDevName);
-            $cam->save();
+        if (init('devid') != '' && init('devname') != '') {
+            $cam->setConfiguration('camera_id', init('devid'));
+            $cam->setConfiguration('camera_name', init('devname'));
         }
-        blink_camera::logdebug('blink_camera.ajax - setCamera: '.$cam->getConfiguration('camera_id').' - '.$cam->getConfiguration('camera_name'));
-        $json='{"status":"true"}';
-        $return=json_encode($json);
-		ajax::success($return);
+        $cam->save();
+        blink_camera::logdebug('blink_camera.ajax - setBlinkDevice: '.$cam->getConfiguration('email').' / '.$cam->getConfiguration('network_id').' / '.$cam->getConfiguration('camera_id'));
+        ajax::success();
     }
+
     if (init('action') == 'update_cfg_account') {
         $email=$requireEmail();
         $key=(string) init('key');
