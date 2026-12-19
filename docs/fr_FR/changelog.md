@@ -1,3 +1,32 @@
+> 2026-12-19
+  + V4.0.10
+  + **Historique : ouverture plus rapide et plus lisible** :
+  + L'ouverture de l'historique ne réenregistre plus l'équipement (ce qui relançait des appels à Blink) : environ 3 secondes de gagnées à chaque ouverture, même en mode « Vignettes de la caméra ».
+  + Filtre par plage de date/heure (« Du … au … ») appliqué côté serveur, avant la limite du nombre maximum de vidéos : on peut donc retrouver des vidéos plus anciennes. Les téléchargements (tout ou par jour) suivent le filtre, et un jour couvert seulement en partie l'indique (« filtré de 10:00 à 14:30 »).
+  + Barre d'outils réorganisée : nombre de médias affiché à droite des boutons de mode, avec une explication quand la liste est limitée ; nombre par jour affiché à côté de la date (« 19/12/2026 — 15 vidéos »).
+  + Mode « Vignettes des vidéos » : un clic sur une vignette lance la vidéo correspondante.
+  + Heures au format 14:52:27, vignettes chargées au fil du défilement.
+  + Corrections : erreur JavaScript quand la caméra n'est pas connectée, titre de la fenêtre cassé par un nom de caméra contenant une apostrophe.
+  + V4.0.9
+  + **Page équipement : chargement plus rapide** :
+  + Les listes Compte / Système / Caméra sont remplies par une seule requête asynchrone au lieu d'une quinzaine de requêtes synchrones qui bloquaient le navigateur. Le serveur n'interroge plus Blink que pour le compte de l'équipement (et non pour tous les comptes déclarés, plusieurs fois), et garde la liste des systèmes et caméras en cache 5 minutes. Le bouton « Recharger » relit les données chez Blink.
+  + Le chargement n'est plus lancé deux fois à l'ouverture d'un équipement.
+  + Onglet Commandes : suppression d'une requête AJAX inutile par commande.
+  + Changer de compte, de système ou de caméra enregistre l'équipement en une seule sauvegarde (au lieu d'une par liste).
+
+> 2026-12-18
+  + V4.0.8
+  + **Ergonomie des vues, alignées sur le modèle de plugin Jeedom 4.4** :
+  + **Page du plugin** : boutons au style du core (corrects en thème sombre), champ de recherche, affichage en tableau, message quand aucun équipement n'existe. Le type de caméra et le stockage, coupés sur les cartes, sont affichés en infobulle et en mode tableau.
+  + **Page équipement** : boutons regroupés, mise en page en deux colonnes (paramètres à gauche, informations Blink à droite sous forme de tableau), objets parents en arborescence, aide sur les champs, champ commentaire.
+  + **Onglet Commandes** : colonnes ID et État du core, options affichées selon le type de commande, plus de couleurs de fond fixes. Les champs « retour d'état » restent disponibles dans la configuration avancée de la commande.
+  + **Configuration du plugin** : sections et grille homogènes, cases à cocher de taille normale, bouton « Copier » pour l'URL du webhook, confirmation au style Jeedom.
+  + Correctif : la case « Afficher la vignette de caméra s'il n'y a pas de vidéo » n'est plus cochée d'office à l'ouverture de la configuration.
+  + V4.0.7
+  + **Suppression des clips sur le cloud Blink rétablie (à confirmer)** : depuis le passage à l'API v4 (V4.0.3), supprimer un clip n'effaçait que le fichier local. La suppression cloud est de nouveau envoyée à Blink avec l'identifiant v4 du clip. Aucun endpoint de suppression v4 n'étant documenté, l'ancien endpoint (`/api/v1/accounts/{id}/media/delete`) est utilisé : son acceptation des identifiants v4 n'est pas encore vérifiée. Le résultat (statut et réponse de Blink) est écrit dans le log en mode debug (`deleteMediaCloud: ...`).
+  + Correctif : l'identifiant est envoyé sans conversion (au-delà de `PHP_INT_MAX`, il aurait été arrondi), et le code de succès `711` est reconnu qu'il soit renvoyé en nombre ou en chaîne (il n'était reconnu qu'en chaîne).
+  + **Vérification TLS réactivée sur l'API REST Blink** : les appels passent désormais par `rest-<région>.immedia-semi.com` au lieu de `rest.<région>.immedia-semi.com`. Le nouveau nom est couvert par le certificat de Blink (`*.immedia-semi.com`), la vérification du certificat est donc réactivée pour tous les appels du plugin (l'option `verify => false` n'est plus utilisée nulle part). C'est la forme d'URL déjà utilisée pour `tier_info` et par la bibliothèque blinkpy. **ATTENTION** : comme pour l'authentification depuis la V4.0.4, un serveur sans bundle de certificats CA à jour ne pourra plus joindre l'API Blink.
+
 > 2026-11-29
   + V4.0.6
   + **Correctif** : erreur `count(): Argument #1 ($value) must be of type Countable|array, null given` à l'ouverture de la fenêtre « Comptes Blink » (introduite en V4.0.5) : le nombre de comptes était affiché avant le chargement de la configuration. Les données sont maintenant chargées avant l'en-tête, et la liste des comptes est protégée contre une valeur absente.

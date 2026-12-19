@@ -27,7 +27,7 @@ try {
 	if ($archivename === '' || trim($archivename, '_') === '') {
 		$archivename = 'archive';
 	}
-	$files = blink_camera::listFilesForDownload(init('pathfile'), init('filter'));
+	$files = blink_camera::listFilesForDownload(init('pathfile'), init('filter'), init('from'), init('to'));
 	if ($files === false) {
 		throw new Exception(__('401 - Accès non autorisé', __FILE__));
 	}
