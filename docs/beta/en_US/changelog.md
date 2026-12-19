@@ -1,3 +1,11 @@
+> 2026-12-19
+  + V4.0.9
+  + **Device page: faster loading**:
+  + The Account / System / Camera lists are filled by a single asynchronous request instead of about fifteen synchronous requests that blocked the browser. The server now queries Blink only for the device's account (not for every declared account, several times), and caches the list of systems and cameras for 5 minutes. The "Reload" button reads the data from Blink again.
+  + Loading is no longer started twice when a device is opened.
+  + Commands tab: removed one useless AJAX request per command.
+  + Changing account, system or camera saves the device once (instead of once per list).
+
 > 2026-12-18
   + V4.0.8
   + **Views usability, aligned with the Jeedom 4.4 plugin template**:

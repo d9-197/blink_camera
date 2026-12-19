@@ -243,36 +243,30 @@ function onVisible(element, callback) {
         });
     }).observe(element);
 }
+// Chargement des listes et du panneau d'informations à l'affichage d'un équipement.
+// L'IntersectionObserver et l'événement "change" de #ideq peuvent se déclencher tous les deux
+// pour le même affichage : on ignore un second déclenchement pour le même équipement à moins de 2 s.
+var blinkLastLoad = { id: '', at: 0 };
+function blinkLoadEquipment(force) {
+    var ideq = document.getElementById('ideq').value;
+    if (ideq == '') { return; }
+    var now = Date.now();
+    if (!force && blinkLastLoad.id === ideq && (now - blinkLastLoad.at) < 2000) { return; }
+    blinkLastLoad = { id: ideq, at: now };
+    initSelect(force);
+    loadEquipmentInfo();
+}
 onVisible(document.querySelector("#select_camera"), () => {
-    if (document.getElementById('ideq').value != "") {
-        initSelect();
-        loadEquipmentInfo();
-    }
+    blinkLoadEquipment(false);
 });
-document.querySelector("#select_email").addEventListener("change", (event) => {
-    setEmail();
-    document.getElementById('select_reseau').innerHTML = "";
-    getNetworks(true);
-    document.getElementById('select_camera').innerHTML = "";
-    getCameras(true);
-});
-document.querySelector("#select_reseau").addEventListener("change", (event) => {
-    setNetwork();
-    document.getElementById('select_camera').innerHTML = "";
-    getCameras(true);
-});
-document.querySelector("#select_camera").addEventListener("change", (event) => {
-    setCamera();
-});
+document.querySelector("#select_email").addEventListener("change", blinkOnEmailChange);
+document.querySelector("#select_reseau").addEventListener("change", blinkOnNetworkChange);
+document.querySelector("#select_camera").addEventListener("change", blinkSaveSelection);
 document.querySelector("#ideq").addEventListener("change", (event) => {
-    if (document.getElementById('ideq').value != "") {
-        initSelect();
-        loadEquipmentInfo();
-    }
+    blinkLoadEquipment(false);
 });
 document.querySelector("#bt_refresh_blink_cfg").addEventListener("click", function (e) {
-    initSelect();
-    loadEquipmentInfo();
+    blinkLoadEquipment(true);
 });
 
 function blinkSetInfo(id, html) {
@@ -288,6 +282,7 @@ function loadEquipmentInfo() {
         url: "plugins/blink_camera/core/ajax/blink_camera.ajax.php",
         data: { action: "getEquipmentInfo", ideq: ideq },
         dataType: 'json',
+        global: false,
         error: function (request, status, error) {},
         success: function (data) {
             if (!data || data.state !== 'ok') { return; }

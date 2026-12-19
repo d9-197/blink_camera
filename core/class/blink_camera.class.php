@@ -990,6 +990,62 @@ class blink_camera extends eqLogic
         $jsonstr=$jsonstr."]}";
         return $jsonstr;
     }
+    // Durée de conservation (s) de la liste systèmes/caméras d'un compte pour la page équipement.
+    const ACCOUNT_TREE_CACHE_TTL = 300;
+
+    /**
+     * Systèmes (networks) et caméras d'UN compte Blink, au format de reformatConfigDatas()['networks'].
+     * Un seul appel homescreen pour ce compte (au lieu d'un par compte déclaré), mis en cache
+     * ACCOUNT_TREE_CACHE_TTL secondes. $useCache=false force la relecture chez Blink.
+     * Retourne null si Blink n'a pas répondu correctement (rien n'est alors mis en cache).
+     */
+    public static function getAccountTree(string $email, bool $useCache = true) {
+        if ($email === '') {
+            return array();
+        }
+        $cacheKey = 'blink_camera::accountTree::' . md5($email);
+        if ($useCache) {
+            $cached = cache::byKey($cacheKey)->getValue(null);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+        $datas = self::getHomescreenData('getAccountTree', $email);
+        if (!is_array($datas) || !isset($datas['networks']) || !is_array($datas['networks'])) {
+            return null;
+        }
+        // Même contenu que reformatConfigDatas(), construit en tableau (pas de JSON concaténé).
+        $networks = array();
+        foreach ($datas['networks'] as $netw) {
+            $netId = (string) $netw['id'];
+            if (isset($networks[$netId])) {
+                continue;
+            }
+            $networks[$netId] = array('network_id' => $netId, 'network_name' => (string) $netw['name'], 'camera' => array());
+        }
+        foreach (array('cameras', 'owls', 'doorbells') as $col) {
+            if (!isset($datas[$col]) || !is_array($datas[$col])) {
+                continue;
+            }
+            foreach ($datas[$col] as $device) {
+                $netId = (string) ($device['network_id'] ?? '');
+                if (!isset($networks[$netId])) {
+                    continue;
+                }
+                $devId = (string) $device['id'];
+                foreach ($networks[$netId]['camera'] as $known) {
+                    if ($known['device_id'] === $devId) {
+                        continue 2;
+                    }
+                }
+                $networks[$netId]['camera'][] = array('device_id' => $devId, 'device_name' => (string) $device['name']);
+            }
+        }
+        $networks = array_values($networks);
+        cache::set($cacheKey, $networks, self::ACCOUNT_TREE_CACHE_TTL);
+        return $networks;
+    }
+
     public static function getAccountConfigDatas($force_json_string=false,$forceReinitToken=false) {
         $emails=self::getConfigBlinkAccountsList();
         self::logdebug('getAccountConfigDatas() emails: '.print_r($emails,true));
