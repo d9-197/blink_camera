@@ -2,7 +2,8 @@
   + V4.0.10
   + **Historique : ouverture plus rapide et plus lisible** :
   + L'ouverture de l'historique ne réenregistre plus l'équipement (ce qui relançait des appels à Blink) : environ 3 secondes de gagnées à chaque ouverture, même en mode « Vignettes de la caméra ».
-  + Nombre de médias affiché par jour, et avertissement quand l'affichage est limité par le nombre maximum de vidéos.
+  + Filtre par plage de date/heure (« Du … au … ») appliqué côté serveur, avant la limite du nombre maximum de vidéos : on peut donc retrouver des vidéos plus anciennes.
+  + Barre d'outils réorganisée : nombre de médias affiché à droite des boutons de mode, avec une explication quand la liste est limitée ; nombre par jour affiché à côté de la date (« 19/12/2026 — 15 vidéos »).
   + Mode « Vignettes des vidéos » : un clic sur une vignette lance la vidéo correspondante.
   + Heures au format 14:52:27, vignettes chargées au fil du défilement.
   + Corrections : erreur JavaScript quand la caméra n'est pas connectée, titre de la fenêtre cassé par un nom de caméra contenant une apostrophe.

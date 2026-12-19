@@ -2,7 +2,8 @@
   + V4.0.10
   + **History: faster and clearer**:
   + Opening the history no longer re-saves the device (which triggered Blink calls): about 3 seconds saved on each opening, even in "Camera thumbnails" mode.
-  + Number of media shown per day, and a warning when the display is limited by the maximum number of videos.
+  + Date/time range filter ("From … to …"), applied on the server before the maximum number of videos, so older videos can be found.
+  + Reorganised toolbar: number of media shown next to the mode buttons, with an explanation when the list is limited; count per day next to the date ("19/12/2026 — 15 videos").
   + "Video thumbnails" mode: clicking a thumbnail plays the matching video.
   + Times shown as 14:52:27, thumbnails loaded while scrolling.
   + Fixes: JavaScript error when the camera is not connected, window title broken by a camera name containing an apostrophe.
