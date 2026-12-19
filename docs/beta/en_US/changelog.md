@@ -1,3 +1,7 @@
+> 2026-12-18
+  + V4.0.7
+  + **TLS verification re-enabled on the Blink REST API**: calls now go to `rest-<region>.immedia-semi.com` instead of `rest.<region>.immedia-semi.com`. The new name is covered by Blink's certificate (`*.immedia-semi.com`), so certificate verification is now enabled for every call made by the plugin (the `verify => false` option is no longer used anywhere). This URL form is the one already used for `tier_info` and by the blinkpy library. **WARNING**: as for authentication since V4.0.4, a server without an up-to-date CA certificate bundle will no longer be able to reach the Blink API.
+
 > 2026-11-29
   + V4.0.6
   + **Fix**: `count(): Argument #1 ($value) must be of type Countable|array, null given` error when opening the "Blink accounts" window (introduced in V4.0.5): the number of accounts was displayed before the configuration was loaded. Data is now loaded before the header, and the account list is protected against a missing value.

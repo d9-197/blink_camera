@@ -386,15 +386,14 @@ class blink_camera extends eqLogic
     }
 
     /**
-     * Options Guzzle pour les appels à l'API REST Blink (hôtes rest.<region>.immedia-semi.com).
-     * Le certificat servi par ces hôtes (à deux niveaux sous immedia-semi.com) ne correspond pas
-     * au nom demandé : la vérification TLS y échoue (cURL error 60). Elle reste donc désactivée
-     * UNIQUEMENT pour ces hôtes. Les appels d'authentification (api.oauth.blink.com) sont vérifiés.
-     * TODO : repasser en vérification complète si un hôte au certificat valide est confirmé
-     * (ex. rest-<region>.immedia-semi.com, déjà utilisé et vérifié pour tier_info).
+     * URL de base de l'API REST Blink pour une région (tier) donnée.
+     * On utilise rest-<region>.immedia-semi.com (un seul niveau sous immedia-semi.com) : il est
+     * couvert par le certificat générique *.immedia-semi.com, la vérification TLS y fonctionne.
+     * L'ancienne forme rest.<region>.immedia-semi.com (deux niveaux) n'est pas couverte par ce
+     * certificat (erreur cURL 60) et imposait de désactiver la vérification.
      */
-    private static function restClientOptions(array $opts = []): array {
-        return array_merge(['verify' => false], $opts);
+    public static function restBaseUri(string $region): string {
+        return 'https://rest-'.$region.'.immedia-semi.com';
     }
 
     public static function apiCall(string $email, string $method, string $url, array $opts = [], string $lockId = 'apiCall') {
@@ -411,7 +410,7 @@ class blink_camera extends eqLogic
                 self::logdebug('apiCall('.$email.'): missing token/region/account, abort');
                 return ['status' => 0, 'body' => null, 'raw' => null, 'error' => 'unauthenticated'];
             }
-            $baseuri = 'https://rest.'.$region.'.immedia-semi.com';
+            $baseuri = self::restBaseUri($region);
             $fullUrl = $baseuri.'/'.ltrim($url, '/');
             $reqOpts = array_replace_recursive([
                 'http_errors' => false,
@@ -424,7 +423,7 @@ class blink_camera extends eqLogic
             $lock = self::checkAndGetLock($lockId);
             self::logDebugBlinkAPIRequest('CALL['.$lockId.' '.$method.' attempt='.$attempt.']: '.$fullUrl);
             try {
-                $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => $baseuri]));
+                $client = new GuzzleHttp\Client(['base_uri' => $baseuri]);
                 $r = $client->request($method, $fullUrl, $reqOpts);
                 self::releaseLock($lock);
             } catch (Exception $e) {
@@ -546,12 +545,11 @@ class blink_camera extends eqLogic
             $lock=self::checkAndGetLock('queryGetMedia');
             self::logDebugBlinkAPIRequest("CALL[queryGetMedia]: ".$url);
             try {
-                $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => 'https://rest.'.$_regionBlink.'.immedia-semi.com/'.$url]));
+                $client = new GuzzleHttp\Client(['base_uri' => self::restBaseUri($_regionBlink).'/'.$url]);
                 $r = $client->request('GET', $url, [
                     'sink' => $file_path,
                     //['http_errors' => false],
                     'headers' => [
-                        'Host'=> 'rest-'.$_regionBlink.'.immedia-semi.com',
                         'Authorization' => 'Bearer ' . $_tokenBlink,
                         'User-Agent' =>  ''.self::BLINK_DEFAULT_USER_AGENT,
                         'Content-Type' => 'application/json',
@@ -579,12 +577,11 @@ class blink_camera extends eqLogic
         $lock=self::checkAndGetLock('queryPostLogin');  
         $jsonrep=null;
         try {
-            $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' => 'https://rest.prod.immedia-semi.com/'. $url]));
+            $client = new GuzzleHttp\Client(['base_uri' => self::restBaseUri('prod').'/'. $url]);
             $r = $client->request('POST', 'login', [
                 //['http_errors' => false],
                 ['timeout' => 1],
                 'headers' => [
-                    'Host'=> 'rest-prod.immedia-semi.com',
                     'Content-Type'=> 'application/json',
                     'User-Agent' =>  self::BLINK_DEFAULT_USER_AGENT,
                     'Accept' => '/'
@@ -671,8 +668,8 @@ class blink_camera extends eqLogic
         self::logdebug('queryPostLiveview(url='.$url.') START');
         self::logdebug('queryPostLiveview datas:'.$datas);
         try {
-            $baseuri='https://rest.'.$_regionBlink.'.immedia-semi.com';
-            $client = new GuzzleHttp\Client(self::restClientOptions(['base_uri' =>  $baseuri]));
+            $baseuri=self::restBaseUri($_regionBlink);
+            $client = new GuzzleHttp\Client(['base_uri' =>  $baseuri]);
             $r = $client->request('POST',$baseuri.'/'.$url,  [
                 //['http_errors' => false],
                 ['timeout' => 1],
