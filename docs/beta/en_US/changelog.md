@@ -1,4 +1,11 @@
 > 2026-12-19
+  + V4.0.10
+  + **History: faster and clearer**:
+  + Opening the history no longer re-saves the device (which triggered Blink calls): about 3 seconds saved on each opening, even in "Camera thumbnails" mode.
+  + Number of media shown per day, and a warning when the display is limited by the maximum number of videos.
+  + "Video thumbnails" mode: clicking a thumbnail plays the matching video.
+  + Times shown as 14:52:27, thumbnails loaded while scrolling.
+  + Fixes: JavaScript error when the camera is not connected, window title broken by a camera name containing an apostrophe.
   + V4.0.9
   + **Device page: faster loading**:
   + The Account / System / Camera lists are filled by a single asynchronous request instead of about fifteen synchronous requests that blocked the browser. The server now queries Blink only for the device's account (not for every declared account, several times), and caches the list of systems and cameras for 5 minutes. The "Reload" button reads the data from Blink again.

@@ -696,9 +696,14 @@ class blink_camera extends eqLogic
         return $cfgHisto;
     }
     public function setConfigHistory(string $cfgHisto="mp4") {
+        // Simple préférence d'affichage : on n'écrit que si elle change, et en save(true)
+        // pour ne pas déclencher postSave() (appels API Blink, ~3 s à chaque ouverture
+        // de l'historique).
+        if ($this->getConfiguration('history_display_mode') === $cfgHisto) {
+            return;
+        }
         $this->setConfiguration('history_display_mode',$cfgHisto);
- //       self::logdebug('setConfigHistory:'.print_r($cfgHisto, true));
-        $this->save();
+        $this->save(true);
     }
     public static function isConnected(string $email="") {
         $_tokenBlink=self::getConfigBlinkAccount($email,'token');
@@ -3396,7 +3401,7 @@ class blink_cameraCmd extends cmd
                 $result=parent::toHtml($_version,$_options,$_cmdColor);
                 $result.="<script>document.querySelector('.cmd[data-cmd_id=\"".$this->getId()."\"]').addEventListener('click', function(event) {";
 //                $result.="alert('index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=".$bl_cam->getId()."');";
-                $result.="jeeDialog.dialog({title: 'Historique ".$bl_cam->getName()."',contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=".$bl_cam->getId()."'});";
+                $result.="jeeDialog.dialog({title: ".json_encode(__('Historique', __FILE__).' '.$bl_cam->getName(), JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).",contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=".$bl_cam->getId()."'});";
                 $result.="})";
                 $result.="</script>";
 

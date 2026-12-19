@@ -18,6 +18,7 @@ if ($blink_camera->getEqType_name() != 'blink_camera') {
 log::add('blink_camera','debug','History['.$blink_camera->getId().'] START');
 
 $email=$blink_camera->getConfiguration('email');
+$cameraConnected=false;
 
 if (blink_camera::isConnected($email) && $blink_camera->isConfigured()) {
     $cameraConnected=true;
@@ -168,7 +169,23 @@ $newWidth=2*$newHeight;
 $cptVideo=0;
 $cptDate=0;
 krsort($videoFiltered);
+$totalMedia=0;
+foreach ($videoFiltered as $videoByDate) {
+    $totalMedia+=count($videoByDate);
+}
+$nbAffiches=($nbMax>0) ? min($nbMax,$totalMedia) : $totalMedia;
+$historyTitle=json_encode(__('Historique', __FILE__).' '.$blink_camera->getName(), JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
 ?>
+<div class="blink_historySummary">
+<?php if ($totalMedia==0) { ?>
+    <div class="alert alert-info">{{Aucun média pour cette caméra.}}</div>
+<?php } else if ($nbAffiches<$totalMedia) { ?>
+    <span class="label label-warning"><?=$nbAffiches?> / <?=$totalMedia?></span>
+    {{Affichage limité aux plus récents (nombre maximum de vidéos dans la configuration du plugin).}}
+<?php } else { ?>
+    <span class="label label-info"><?=$totalMedia?></span>
+<?php } ?>
+</div>
 <?php
 foreach ($videoFiltered as $date => $videoByDate) {
     if ($nbMax>0 && $cptVideo>=($nbMax)) {
@@ -178,6 +195,10 @@ foreach ($videoFiltered as $date => $videoByDate) {
     $filterDateEncoded=urlencode($thumbFilter.'.*'.$date.'.*'.$formatMedia);
     $archiveName=urlencode($blink_camera->getName().'-'.$date);
     $dateLabel=blink_camera::getDateLocaleJeedom($date);
+    $nbJour=count($videoByDate);
+    if ($nbMax>0) {
+        $nbJour=min($nbJour, $nbMax-$cptVideo);
+    }
     if ($cptDate==1) {
         $icone="fa fa-minus";
     } else {
@@ -189,6 +210,7 @@ foreach ($videoFiltered as $date => $videoByDate) {
         <legend>
             <a class="btn btn-xs btn-default toggleList toggleList_<?=$cptDate?>"><i class="<?=$icone?>"></i></a>
             <span class="blink_cameraHistoryDate spacer-left-5"><?=$dateLabel?></span>
+            <span class="label label-default spacer-left-5"><?=$nbJour?></span>
             <a class="btn btn-xs btn-success spacer-left-5" target="_blank" href="plugins/blink_camera/core/php/<?=$archiver?>?pathfile=<?=$dirEncoded?>&filter=<?=$filterDateEncoded?>&archive=<?=$archiveName?>" ><i class="fas fa-download"></i></a>
         </legend>
 <?php
@@ -220,14 +242,13 @@ foreach ($videoFiltered as $date => $videoByDate) {
         }
         $datetime = explode("_", $filename);
         $time=$datetime[1];
-        $time=substr($time,0,2)."h".substr($time,2,2)."m".substr($time,4,2)."s";
+        $time=substr($time,0,2).":".substr($time,2,2).":".substr($time,4,2);
         $reversedParts = explode('/', strrev($path), 2);
         $file= strrev($reversedParts[0]);
         if ($formatMedia=='.jpg') {
             $file=str_replace('mp4', 'jpg',$file); 
         }
         $path=$dir.'/'.$file;
-        $nom = $video['created_at'];
         $blink_cameraName = str_replace(' ', '-', $blink_camera->getName());
         $pathEncoded=urlencode($path);
 ?>
@@ -237,8 +258,7 @@ foreach ($videoFiltered as $date => $videoByDate) {
                     <a target="_blank" href="core/php/downloadFile.php?pathfile=<?=$pathEncoded?>" class="btn btn-success btn-xs pull-right" style="color : white"><i class="fas fa-download"></i></a>
                     <?php
                     if ($cameraConnected) {
-                            echo ' <a class="btn btn-danger bt_removefile_'.$cptVideo.' btn-xs pull-right" style="color : white" data-day="1" data-ideq="'.$blink_camera->getId().'" data-dirname="'.$dir.'" data-filename="/'  . $file . '"><i class="fas fa-trash"></i></a>';
-                    }
+                            echo ' <a class="btn btn-danger bt_removefile_'.$cptVideo.' btn-xs pull-right" style="color : white" data-day="1" title="{{Supprimer}}"><i class="fas fa-trash"></i></a>';
                     ?>
                     <script>
                         document.querySelector('.bt_removefile_<?=$cptVideo?>').addEventListener('click', function(event) {
@@ -277,6 +297,9 @@ foreach ($videoFiltered as $date => $videoByDate) {
                             });
                         });
                     </script>
+                    <?php
+                    }
+                    ?>
                 </div>
                 <?php
                     if (strpos($file, '.mp4')) {
@@ -339,7 +362,13 @@ foreach ($videoFiltered as $date => $videoByDate) {
                         $newHeight=$height*$facteurImg;
                         $newWidth=$width*$facteurImg;
                         echo '<!--ORIG HEIGHT: '.$height.' ORIG WIDTH: '.$width.' factor: '.$facteurImg.' HEIGTH: '.$newHeight.' WIDTH: '.$newWidth. ' -->';
-                        echo '<div><img '.$idIMG.' class="displayImage" loading="eager" src="'. blink_camera::GET_RESOURCE . urlencode($dir . '/' . $file) .  '" height="'.$newHeight.'" width="'.$newWidth.'"/></div>';
+                        $videoAssociee=str_replace('.jpg','.mp4',$file);
+                        $attrVideo='';
+                        if ($thumbFilter=='' && $videoAssociee!==$file && file_exists($dir.'/'.$videoAssociee)) {
+                            // Vignette de vidéo : un clic lance la vidéo correspondante à la place de l'image.
+                            $attrVideo=' data-video="'.blink_camera::GET_RESOURCE.urlencode($dir.'/'.$videoAssociee).'" title="{{Cliquer pour lire la vidéo}}" style="cursor:pointer"';
+                        }
+                        echo '<div><img '.$idIMG.' class="displayImage" loading="lazy" src="'. blink_camera::GET_RESOURCE . urlencode($dir . '/' . $file) .  '" height="'.$newHeight.'" width="'.$newWidth.'"'.$attrVideo.'/></div>';
                     }
                 ?>
             </div>
@@ -390,17 +419,28 @@ foreach ($videoFiltered as $date => $videoByDate) {
 ?>
 <script>
  
-document.querySelector('#btn-thumb').addEventListener('click', function(event) {
-    jeeDialog.dialog({title: "Historique <?=$blink_camera->getName()?>",contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=<?=$blink_camera->getId()?>&mode=thumb'});
-});
-document.querySelector('#btn-mp4').addEventListener('click', function(event) {
-    jeeDialog.dialog({title: "Historique <?=$blink_camera->getName()?>",contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=<?=$blink_camera->getId()?>&mode=mp4'});
-});
-if ('<?=$storage?>'!='local') {
-    document.querySelector('#btn-jpg').addEventListener('click', function(event) {
-        jeeDialog.dialog({title: "Historique <?=$blink_camera->getName()?>",contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=<?=$blink_camera->getId()?>&mode=jpg'});
-    });
+function blinkHistoryOpen(mode) {
+    jeeDialog.dialog({title: <?=$historyTitle?>, contentUrl: 'index.php?v=d&plugin=blink_camera&modal=blink_camera.history&id=<?=(int) $blink_camera->getId()?>&mode=' + mode});
 }
+document.querySelector('#btn-thumb').addEventListener('click', function() { blinkHistoryOpen('thumb'); });
+document.querySelector('#btn-mp4').addEventListener('click', function() { blinkHistoryOpen('mp4'); });
+if ('<?=$storage?>'!='local') {
+    document.querySelector('#btn-jpg').addEventListener('click', function() { blinkHistoryOpen('jpg'); });
+}
+// Mode "Vignettes des vidéos" : clic sur une vignette = lecture de la vidéo à sa place.
+document.querySelectorAll('img.displayImage[data-video]').forEach(function(img) {
+    img.addEventListener('click', function() {
+        var video = document.createElement('video');
+        video.className = 'displayVideo';
+        video.controls = true;
+        video.autoplay = true;
+        video.poster = img.src;
+        video.src = img.getAttribute('data-video');
+        video.width = img.width;
+        video.height = img.height;
+        img.replaceWith(video);
+    });
+});
 
 
 /*document.querySelectorAll("img.displayImage").forEach(function (vignette) {
