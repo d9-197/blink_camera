@@ -1,3 +1,7 @@
+> 2026-12-20
+  + V4.0.11
+  + **Battery and Wi-Fi at 1 % and 0 on battery cameras (reported since V4.0.7)**: when Blink did not return the camera status (HTTP error or incomplete answer), the plugin wrote battery 1 % and Wi-Fi 0, which also raised a false low-battery alert. It now keeps the last known values and logs Blink's answer (HTTP status) in debug mode.
+
 > 2026-12-19
   + V4.0.10
   + **History: faster and clearer**:

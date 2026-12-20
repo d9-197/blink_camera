@@ -1517,29 +1517,22 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
     }
  
 	public function getCameraInfo() {
-        $jsonrep=json_decode('{"message":erreur"}',true);
+        // Renvoie toujours un tableau. En cas d'échec, il contient 'message' : l'appelant
+        // ne doit alors PAS mettre à jour pile / Wi-Fi (sinon 1 % et 0 sont écrits à tort).
         $email=$this->getConfiguration('email');
-        if (self::isConnected($email) && $this->isConfigured()) {
-            $url='/network/'.$this->getConfiguration('network_id').'/camera/'.$this->getConfiguration('camera_id');
-            try {
-               self::logDebugBlinkAPIRequest("CALL[getCameraInfo] -->");
-               $jsonrep=self::queryGet($url,$email);
-               #$folderJson=__DIR__.'/../../medias/getCameraInfoOwl.json';
-                #file_put_contents($folderJson,json_encode($jsonrep));
-            } catch (TransferException $e) {
-                if (null !=$e->getMessage())
-                {
-                    self::logdebug('getCameraInfo (type device='.$this->getBlinkDeviceType().')- An error occured during Blink Cloud call: '.$url. ' - ERROR:'.print_r($e->getMessage(), true));
-                    $jsonException=json_decode($e->getMessage());
-                    if (isset($jsonException['code']) && $jsonException['code']==401) {
-                        $this->getToken($email);
-                    }
-                }             
-                return $jsonrep;
-            }
-            //self::logdebug('getCameraInfo  '.$url. ' - response:'.print_r($jsonrep, true));
-            return $jsonrep;
+        if (!self::isConnected($email) || !$this->isConfigured()) {
+            return array('message' => 'not connected or not configured');
         }
+        $url='/network/'.$this->getConfiguration('network_id').'/camera/'.$this->getConfiguration('camera_id');
+        self::logDebugBlinkAPIRequest("CALL[getCameraInfo] -->");
+        $result = self::apiCall($email, 'GET', $url, [], 'queryGet');
+        $status = (int) $result['status'];
+        if ($status < 200 || $status >= 300 || !is_array($result['body'])) {
+            self::logdebug('getCameraInfo (type device='.$this->getBlinkDeviceType().') - échec '.$url.' - HTTP '.$status
+                .' - '.($result['error'] ?? '').' '.substr((string) $result['raw'], 0, 300));
+            return array('message' => 'HTTP '.$status);
+        }
+        return $result['body'];
 	}
 
 	public function getCameraThumbnail($forceDownload=false) {
@@ -2276,7 +2269,13 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
             
             if ($this->getBlinkDeviceType()!=="owl" && $this->getBlinkDeviceType()!=="hawk" && $this->getBlinkDeviceType()!=="lotus") {
                 $datas=$this->getCameraInfo();
-                if (isset($datas['message']) ==false) {
+                $cameraStatus = (isset($datas['message']) == false && isset($datas['camera_status']) && is_array($datas['camera_status']))
+                    ? $datas['camera_status'] : null;
+                if ($cameraStatus === null) {
+                    // Réponse absente ou incomplète : on garde les dernières valeurs connues de
+                    // pile et Wi-Fi plutôt que d'écrire 1 % / 0 (et de lever une fausse alerte pile).
+                    self::logdebug('refreshCameraInfos() '.$this->getConfiguration('camera_id').' - infos caméra indisponibles, pile/Wi-Fi non mis à jour : '.substr(print_r($datas,true), 0, 300));
+                } else {
                    /* // MAJ Température 
                     $tempe=(float) $datas['camera_status']['temperature'];
                     self::logdebug('refreshCameraInfos() '.$this->getConfiguration('camera_id').' - temperature = '.print_r($tempe,true));
@@ -2290,10 +2289,10 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
                     */
                     self::logdebug('refreshCameraInfos() cameraInfo '.$this->getConfiguration('camera_id').' - cameraInfo: = '.print_r($datas,true));
                     
-                    $ac_power=(boolean) $datas['camera_status']['ac_power'];
+                    $ac_power=(boolean) ($cameraStatus['ac_power'] ?? false);
                     // MAJ Power 
-                    if (!$ac_power) {
-                        $power=(float) $datas['camera_status']['battery_voltage'];
+                    if (!$ac_power && isset($cameraStatus['battery_voltage']) && is_numeric($cameraStatus['battery_voltage']) && (float) $cameraStatus['battery_voltage'] > 0) {
+                        $power=(float) $cameraStatus['battery_voltage'];
                         //$this->checkAndUpdateCmd('power', ($power/100));
                         $this->setConfiguration('camera_voltage',($power/100));
                         $power_full=170;
@@ -2309,17 +2308,19 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
                         $this->setConfiguration('battery',$battery);
                         $this->batteryStatus($battery);
                         $this->setConfiguration('noBatterieCheck', 0);
-                    } else {
+                    } else if ($ac_power) {
                         $this->checkAndUpdateCmd('battery', '');
                         //$this->checkAndUpdateCmd('power', '');
                         $this->setConfiguration('battery',100);
                         $this->batteryStatus(100);
                         $this->setConfiguration('noBatterieCheck', 1);
                     }
-                    // MAJ WIFI
-                    $wifi=(float) $datas['camera_status']['wifi_strength'];
-                    $this->checkAndUpdateCmd('wifi_strength', $wifi);
-                    $this->setConfiguration('camera_wifi',$wifi);
+                    // MAJ WIFI (0 = valeur absente côté Blink, on ne l'écrit pas)
+                    if (isset($cameraStatus['wifi_strength']) && is_numeric($cameraStatus['wifi_strength']) && (float) $cameraStatus['wifi_strength'] != 0) {
+                        $wifi=(float) $cameraStatus['wifi_strength'];
+                        $this->checkAndUpdateCmd('wifi_strength', $wifi);
+                        $this->setConfiguration('camera_wifi',$wifi);
+                    }
                 }
             } else {
                 $this->checkAndUpdateCmd('battery', 100);

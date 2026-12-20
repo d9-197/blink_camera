@@ -1,3 +1,7 @@
+> 2026-12-20
+  + V4.0.11
+  + **Pile et Wi-Fi à 1 % et 0 sur les caméras à pile (signalé depuis la V4.0.7)** : quand Blink ne renvoie pas l'état de la caméra (erreur HTTP ou réponse incomplète), le plugin écrivait pile 1 % et Wi-Fi 0, ce qui déclenchait aussi une fausse alerte de pile faible. Il garde désormais les dernières valeurs connues et trace la réponse de Blink (statut HTTP) dans le log en mode debug.
+
 > 2026-12-19
   + V4.0.10
   + **Historique : ouverture plus rapide et plus lisible** :
