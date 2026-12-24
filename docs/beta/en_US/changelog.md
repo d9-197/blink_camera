@@ -1,3 +1,7 @@
+> 2026-12-24
+  + V4.0.13
+  + **Battery and Wi-Fi of battery cameras: last resort on the old Blink host**: if both V4.0.12 endpoints fail, the plugin retries the usual endpoint on the old host `rest.<region>.immedia-semi.com` (used up to V4.0.6). That host's certificate does not match its name: this single call is made **without TLS verification**, so the Blink account token is sent without certificate check. The log shows which endpoint was used.
+
 > 2026-12-23
   + V4.0.12
   + **Battery and Wi-Fi of battery cameras: second Blink endpoint**: if the usual endpoint does not return the camera status, the plugin tries `/network/…/camera/…/config` (the one used by the blinkpy library), on the same host with TLS verification. The one that answers is remembered and tried first afterwards.

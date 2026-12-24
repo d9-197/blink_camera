@@ -1,3 +1,7 @@
+> 2026-12-24
+  + V4.0.13
+  + **Pile et Wi-Fi des caméras à pile : dernier recours sur l'ancien hôte Blink** : si les deux endpoints de la V4.0.12 échouent, le plugin réessaie l'endpoint habituel sur l'ancien hôte `rest.<region>.immedia-semi.com` (celui des versions jusqu'à la V4.0.6). Le certificat de cet hôte ne correspond pas à son nom : ce seul appel est fait **sans vérification TLS**, le jeton du compte Blink y transitant donc sans contrôle du certificat. Le log indique l'endpoint utilisé.
+
 > 2026-12-23
   + V4.0.12
   + **Pile et Wi-Fi des caméras à pile : second endpoint Blink** : si l'endpoint habituel ne renvoie pas l'état de la caméra, le plugin essaie `/network/…/camera/…/config` (celui qu'utilise la bibliothèque blinkpy), sur le même hôte et avec vérification TLS. Celui qui répond est mémorisé et essayé en premier ensuite.
