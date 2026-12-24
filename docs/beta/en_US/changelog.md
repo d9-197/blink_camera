@@ -1,3 +1,16 @@
+> 2026-12-24
+  + V4.0.13
+  + **Battery and Wi-Fi of battery cameras: last resort on the old Blink host**: if both V4.0.12 endpoints fail, the plugin retries the usual endpoint on the old host `rest.<region>.immedia-semi.com` (used up to V4.0.6). That host's certificate does not match its name: this single call is made **without TLS verification**, so the Blink account token is sent without certificate check. The log shows which endpoint was used.
+
+> 2026-12-23
+  + V4.0.12
+  + **Battery and Wi-Fi of battery cameras: second Blink endpoint**: if the usual endpoint does not return the camera status, the plugin tries `/network/…/camera/…/config` (the one used by the blinkpy library), on the same host with TLS verification. The one that answers is remembered and tried first afterwards.
+  + The plugin log shows, without debug mode, which endpoint provided battery and Wi-Fi, or the HTTP codes received if none answers (last values are then kept).
+
+> 2026-12-20
+  + V4.0.11
+  + **Battery and Wi-Fi at 1 % and 0 on battery cameras (reported since V4.0.7)**: when Blink did not return the camera status (HTTP error or incomplete answer), the plugin wrote battery 1 % and Wi-Fi 0, which also raised a false low-battery alert. It now keeps the last known values and logs Blink's answer (HTTP status) in debug mode.
+
 > 2026-12-19
   + V4.0.10
   + **History: faster and clearer**:
