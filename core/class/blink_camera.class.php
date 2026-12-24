@@ -396,7 +396,16 @@ class blink_camera extends eqLogic
         return 'https://rest-'.$region.'.immedia-semi.com';
     }
 
-    public static function apiCall(string $email, string $method, string $url, array $opts = [], string $lockId = 'apiCall') {
+    /**
+     * Ancienne URL de base rest.<region>.immedia-semi.com. Son certificat ne couvre pas ce nom
+     * (cURL 60) : n'est utilisée qu'en dernier recours par getCameraInfo(), sans vérification TLS
+     * (choix d'Alain, 24/12/2026). Ne pas l'utiliser ailleurs.
+     */
+    public static function legacyRestBaseUri(string $region): string {
+        return 'https://rest.'.$region.'.immedia-semi.com';
+    }
+
+    public static function apiCall(string $email, string $method, string $url, array $opts = [], string $lockId = 'apiCall', bool $legacyHost = false) {
         $maxRetries = 1;
         $attempt    = 0;
         $lastResult = ['status' => 0, 'body' => null, 'raw' => null, 'error' => null];
@@ -410,8 +419,12 @@ class blink_camera extends eqLogic
                 self::logdebug('apiCall('.$email.'): missing token/region/account, abort');
                 return ['status' => 0, 'body' => null, 'raw' => null, 'error' => 'unauthenticated'];
             }
-            $baseuri = self::restBaseUri($region);
+            $baseuri = $legacyHost ? self::legacyRestBaseUri($region) : self::restBaseUri($region);
             $fullUrl = $baseuri.'/'.ltrim($url, '/');
+            if ($legacyHost) {
+                // Vérification TLS désactivée pour ce seul appel (certificat ne couvrant pas l'hôte).
+                $opts['verify'] = false;
+            }
             $reqOpts = array_replace_recursive([
                 'http_errors' => false,
                 'headers'     => [
@@ -1555,23 +1568,33 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
 	public function getCameraInfo() {
         // Renvoie toujours un tableau : soit ['camera_status' => [...]] normalisé, soit
         // ['message' => ...] en cas d'échec ; l'appelant ne met alors PAS à jour pile / Wi-Fi.
-        // Deux endpoints sont essayés, tous deux sur rest-<region> avec vérification TLS :
-        // l'ancien /network/{n}/camera/{c} et /network/{n}/camera/{c}/config (utilisé par blinkpy).
+        // Ordre d'essai : /network/{n}/camera/{c} puis /network/{n}/camera/{c}/config (utilisé par
+        // blinkpy), sur rest-<region> avec vérification TLS ; en dernier recours /network/{n}/camera/{c}
+        // sur l'ancien hôte rest.<region> SANS vérification TLS (le jeton Bearer y est envoyé).
         // Celui qui a répondu la dernière fois est essayé en premier.
         $email=$this->getConfiguration('email');
         if (!self::isConnected($email) || !$this->isConfigured()) {
             return array('message' => 'not connected or not configured');
         }
         $base='/network/'.$this->getConfiguration('network_id').'/camera/'.$this->getConfiguration('camera_id');
-        $sources = array('camera' => $base, 'config' => $base.'/config');
+        // nom => [chemin, ancien hôte rest.<region> sans vérification TLS ?]
+        $sources = array(
+            'camera' => array($base, false),
+            'config' => array($base.'/config', false),
+            'legacy' => array($base, true),
+        );
         $preferred = $this->getConfiguration('camera_info_source', '');
-        if ($preferred === 'config') {
-            $sources = array('config' => $base.'/config', 'camera' => $base);
+        if (isset($sources[$preferred])) {
+            $sources = array($preferred => $sources[$preferred]) + $sources;
         }
         $errors = array();
-        foreach ($sources as $name => $url) {
+        foreach ($sources as $name => $source) {
+            list($url, $legacyHost) = $source;
             self::logDebugBlinkAPIRequest("CALL[getCameraInfo ".$name."] -->");
-            $result = self::apiCall($email, 'GET', $url, [], 'queryGet');
+            $result = self::apiCall($email, 'GET', $url, [], 'queryGet', $legacyHost);
+            if ($legacyHost) {
+                $url = self::legacyRestBaseUri((string) self::getConfigBlinkAccount($email, 'region')).$url.' (TLS non vérifié)';
+            }
             $status = (int) $result['status'];
             $cameraStatus = ($status >= 200 && $status < 300) ? self::extractCameraStatus($result['body']) : null;
             if ($cameraStatus !== null) {
