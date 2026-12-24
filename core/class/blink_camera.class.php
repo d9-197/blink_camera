@@ -1516,23 +1516,78 @@ self::logdebug('getMediaLocal PHASE 2 syncId=: '.$syncId.' - result: '.print_r($
         return false;
     }
  
+	/**
+     * Extrait l'état caméra (pile, Wi-Fi, alimentation) d'une réponse Blink, au format
+     * ['ac_power', 'battery_voltage', 'wifi_strength'], ou null si la réponse ne le contient pas.
+     * - /network/{n}/camera/{c}        : { "camera_status": { ... } }
+     * - /network/{n}/camera/{c}/config : { "camera": [ { ... } ] } (forme lue par blinkpy)
+     */
+    public static function extractCameraStatus($body) {
+        if (!is_array($body)) {
+            return null;
+        }
+        $candidate = null;
+        if (isset($body['camera_status']) && is_array($body['camera_status'])) {
+            $candidate = $body['camera_status'];
+        } else if (isset($body['camera'][0]) && is_array($body['camera'][0])) {
+            $candidate = $body['camera'][0];
+        } else if (isset($body['camera']) && is_array($body['camera']) && isset($body['camera']['battery_voltage'])) {
+            $candidate = $body['camera'];
+        }
+        if ($candidate === null) {
+            return null;
+        }
+        $hasVoltage = isset($candidate['battery_voltage']) && is_numeric($candidate['battery_voltage']) && (float) $candidate['battery_voltage'] > 0;
+        $hasWifi = isset($candidate['wifi_strength']) && is_numeric($candidate['wifi_strength']) && (float) $candidate['wifi_strength'] != 0;
+        $hasAc = isset($candidate['ac_power']);
+        // ac_power seul ne suffit que s'il vaut true (caméra secteur) : une réponse « sur pile »
+        // sans tension ni Wi-Fi est inutilisable, on passe à l'endpoint suivant.
+        if (!$hasVoltage && !$hasWifi && !($hasAc && (bool) $candidate['ac_power'])) {
+            return null;
+        }
+        return array(
+            'ac_power'        => $hasAc ? (bool) $candidate['ac_power'] : false,
+            'battery_voltage' => $hasVoltage ? (float) $candidate['battery_voltage'] : null,
+            'wifi_strength'   => $hasWifi ? (float) $candidate['wifi_strength'] : null,
+        );
+    }
+
 	public function getCameraInfo() {
-        // Renvoie toujours un tableau. En cas d'échec, il contient 'message' : l'appelant
-        // ne doit alors PAS mettre à jour pile / Wi-Fi (sinon 1 % et 0 sont écrits à tort).
+        // Renvoie toujours un tableau : soit ['camera_status' => [...]] normalisé, soit
+        // ['message' => ...] en cas d'échec ; l'appelant ne met alors PAS à jour pile / Wi-Fi.
+        // Deux endpoints sont essayés, tous deux sur rest-<region> avec vérification TLS :
+        // l'ancien /network/{n}/camera/{c} et /network/{n}/camera/{c}/config (utilisé par blinkpy).
+        // Celui qui a répondu la dernière fois est essayé en premier.
         $email=$this->getConfiguration('email');
         if (!self::isConnected($email) || !$this->isConfigured()) {
             return array('message' => 'not connected or not configured');
         }
-        $url='/network/'.$this->getConfiguration('network_id').'/camera/'.$this->getConfiguration('camera_id');
-        self::logDebugBlinkAPIRequest("CALL[getCameraInfo] -->");
-        $result = self::apiCall($email, 'GET', $url, [], 'queryGet');
-        $status = (int) $result['status'];
-        if ($status < 200 || $status >= 300 || !is_array($result['body'])) {
+        $base='/network/'.$this->getConfiguration('network_id').'/camera/'.$this->getConfiguration('camera_id');
+        $sources = array('camera' => $base, 'config' => $base.'/config');
+        $preferred = $this->getConfiguration('camera_info_source', '');
+        if ($preferred === 'config') {
+            $sources = array('config' => $base.'/config', 'camera' => $base);
+        }
+        $errors = array();
+        foreach ($sources as $name => $url) {
+            self::logDebugBlinkAPIRequest("CALL[getCameraInfo ".$name."] -->");
+            $result = self::apiCall($email, 'GET', $url, [], 'queryGet');
+            $status = (int) $result['status'];
+            $cameraStatus = ($status >= 200 && $status < 300) ? self::extractCameraStatus($result['body']) : null;
+            if ($cameraStatus !== null) {
+                if ($preferred !== $name) {
+                    self::loginfo('getCameraInfo '.$this->getConfiguration('camera_id').' : pile/Wi-Fi lus via '.$url.' (HTTP '.$status.')');
+                    $this->setConfiguration('camera_info_source', $name);
+                }
+                return array('camera_status' => $cameraStatus);
+            }
+            $errors[] = $url.' HTTP '.$status;
             self::logdebug('getCameraInfo (type device='.$this->getBlinkDeviceType().') - échec '.$url.' - HTTP '.$status
                 .' - '.($result['error'] ?? '').' '.substr((string) $result['raw'], 0, 300));
-            return array('message' => 'HTTP '.$status);
         }
-        return $result['body'];
+        // Visible sans mode debug : seul moyen de savoir pourquoi pile/Wi-Fi ne bougent plus.
+        self::loginfo('getCameraInfo '.$this->getConfiguration('camera_id').' : pile/Wi-Fi indisponibles ('.implode(' ; ', $errors).'), dernières valeurs conservées');
+        return array('message' => implode(' ; ', $errors));
 	}
 
 	public function getCameraThumbnail($forceDownload=false) {
